@@ -27,12 +27,20 @@ class WatchStore(context: Context) {
         if (prefs.edit().putString(KEY_QUEUE, next.toJson()).commit()) entry else null
     }
 
-    /** One update from the phone. A context this app cannot read leaves the last one in place. */
-    fun apply(contextJson: String?, acknowledged: List<String>) = synchronized(lock) {
+    /**
+     * One update from the phone. A context this app cannot read leaves the last
+     * one in place. True if the stored figures changed, so the tile and watch
+     * face need a redraw.
+     */
+    fun apply(contextJson: String?, acknowledged: List<String>): Boolean = synchronized(lock) {
+        val fresh = contextJson?.takeIf {
+            it != prefs.getString(KEY_CONTEXT, null) && WatchContext.parse(it) != null
+        }
         val edit = prefs.edit()
-        if (contextJson != null && WatchContext.parse(contextJson) != null) edit.putString(KEY_CONTEXT, contextJson)
+        if (fresh != null) edit.putString(KEY_CONTEXT, fresh)
         if (acknowledged.isNotEmpty()) edit.putString(KEY_QUEUE, queue().removing(acknowledged).toJson())
         edit.commit()
+        fresh != null
     }
 
     /** The phone's document is gone (the phone app was removed): keep no figures. Waiting entries stay. */

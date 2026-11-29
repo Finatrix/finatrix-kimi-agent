@@ -33,15 +33,17 @@ object PhoneLink {
         WatchStore(context).queue().items.forEach { send(context, it) }
     }
 
-    /** Takes in the phone's context item, then redraws the tile and watch face. */
+    /** Takes in the phone's context item and, if the figures changed, redraws the tile and watch face. */
     fun apply(context: Context, item: DataItem) {
         if (item.uri.path != WatchPaths.CONTEXT) return
         val map = DataMapItem.fromDataItem(item).dataMap
-        WatchStore(context).apply(
+        val changed = WatchStore(context).apply(
             map.getString(WatchPaths.KEY_CONTEXT),
             map.getStringArrayList(WatchPaths.KEY_ACKED).orEmpty(),
         )
-        refreshSurfaces(context)
+        // Only on a change: the tile and complication call refresh() while they
+        // have nothing to show, so redrawing regardless would loop.
+        if (changed) refreshSurfaces(context)
     }
 
     /**
