@@ -10,9 +10,9 @@
  *
  * Two figures were re-read from NS&I on 29 November 2026; the rest are mid 2026:
  *
- * - Premium Bonds 4.35%: annual prize fund rate, variable, from the September
- *   2026 draw. https://www.nsandi.com/products/premium-bonds
- * - Direct Saver 4.00%: gross/AER, variable.
+ * - Premium Bonds 4.35%: annual prize fund rate, variable, as published that
+ *   day. https://www.nsandi.com/products/premium-bonds
+ * - Direct Saver 4.00%: gross/AER, variable, as published that day.
  *   https://www.nsandi.com/products/direct-saver
  *
  * The Personal Savings Allowance is modelled properly rather than as a flat
