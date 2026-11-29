@@ -18,7 +18,7 @@ Use a **throwaway test account** for anything that writes to the cloud (groups, 
 | 6 | **Bill locker.** Add a bill, attach a photo, set a warranty end date, close and reopen. | The photo stays. A reminder is offered. Nothing is uploaded (photos are device-only). |
 | 7 | **Travel mode with live rates.** Start a trip to another currency, add an expense in that currency. | A rate and its date show. Offline, the last rate is used and labelled with its age. |
 | 8 | **Hide amounts.** Turn on Hide amounts. | Amounts show as dots everywhere, including the widget (if the lock-screen option is off). |
-| 9 | **Groups.** Phone A creates a group, phone B joins with the code, B adds an expense. | A sees it live and a "1 new" badge on the group. Balances add to zero. Push notifications are **not** expected (see "Not built"). |
+| 9 | **Groups.** Phone A creates a group, phone B joins with the code, B adds an expense. | A sees it live and a "1 new" badge on the group. Balances add to zero. Push notifications are expected only once switched on ([PUSH.md](PUSH.md), step 13). |
 
 ## iPhone only (6 min)
 
@@ -41,7 +41,6 @@ Use a **throwaway test account** for anything that writes to the cloud (groups, 
 
 ## Not built (do not test)
 
-- Push notifications for group activity (needs your FCM and APNs keys). The in-app "new" badge stands in.
 - Wear OS app (designed in docs/WATCH.md, not built).
 - Indian-language app (dropped).
 

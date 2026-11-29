@@ -95,6 +95,24 @@
 
         </activity>
 
+        <!-- Group notifications (src/native/push.ts, docs/PUSH.md). Off until
+             the app is built with google-services.json AND someone turns them
+             on: no token is made on its own (auto-init off). The icon, colour
+             and channel are what Firebase draws a notification with while the
+             app is closed. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_fx_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/fx_gold" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="group_activity" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

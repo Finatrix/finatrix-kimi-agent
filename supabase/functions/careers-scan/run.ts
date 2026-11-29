@@ -20,6 +20,8 @@ import { computeListingKey } from '../_shared/careers-engine/verification/listin
 import { postingKey } from '../_shared/careers-engine/verification/urlKey.ts';
 import { SupabasePostingStore, type Db } from './store.ts';
 
+export { isAuthorized } from '../_shared/secret.ts';
+
 export interface SourceRow {
   id: string;
   name: string;
@@ -84,17 +86,6 @@ export function toEmployerEntry(source: SourceRow): { entry: EmployerEntry; mark
     entry.workday = workday;
   }
   return { entry, markets };
-}
-
-/** Constant-time comparison of the caller's secret with the configured one. Short secrets never authorize. */
-export function isAuthorized(given: string | null | undefined, secret: string | null | undefined): boolean {
-  const enc = new TextEncoder();
-  const a = enc.encode(given ?? '');
-  const b = enc.encode(secret ?? '');
-  if (b.length < 32 || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
-  return diff === 0;
 }
 
 export interface EmployerSummary {

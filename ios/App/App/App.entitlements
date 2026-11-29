@@ -32,7 +32,11 @@
   FxSharePlugin.swift moves them into the app. Nothing else is kept there.
 
   NOT here, deliberately:
-    aps-environment                  No push notifications.
+    aps-environment                  Group push is built but off: the
+                                     entitlement needs the Push Notifications
+                                     capability on the App ID, so it is added
+                                     by the owner when switching push on
+                                     (docs/PUSH.md), with FxPushEnabled.
     com.apple.developer.icloud-*     No iCloud. Sync is Supabase's, so it works
                                      on Android and the web too.
 -->

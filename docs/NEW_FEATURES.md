@@ -15,7 +15,7 @@ The list of new features we are planning, with what was decided for each. The bu
 | 9 | [Splits and money lent](#9-splits-and-money-lent) | Built: steps 2.4, 2.5 (PRs 42, 46) |
 | 10 | [Warranty and bill locker](#10-warranty-and-bill-locker) | Built: step 3.5 (PR 35). Device-only photos |
 | 11 | [Hide amounts](#11-hide-amounts) | Built: step 2.1 (PR 33) |
-| 12 | [Family budget and groups](#12-family-budget-and-groups) | Built: steps 2.2 to 2.4, 3.9 (PRs 29, 38, 42, 45). Push delivery not built: needs FCM and APNs keys |
+| 12 | [Family budget and groups](#12-family-budget-and-groups) | Built: steps 2.2 to 2.4, 3.9 (PRs 29, 38, 42, 45). Push delivery built, switched off until FCM and APNs keys are added ([PUSH.md](PUSH.md)) |
 | 13 | [Money calendar](#13-money-calendar) | Built: step 2.8 (PR 32) |
 | 14 | [Private on-device AI](#14-private-on-device-ai) | Built: step 3.7 (PR 44). Real-phone checks owed |
 | 15 | [Indian languages](#15-indian-languages) | **Dropped** by the owner (25 Nov 2026). Was step 3.6 |
