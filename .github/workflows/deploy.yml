@@ -120,6 +120,9 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_ANALYTICS_URL: ${{ secrets.VITE_ANALYTICS_URL }}
+          # Public Turnstile site key, a repository VARIABLE. Optional: unset
+          # builds without the bot check. See docs/TURNSTILE.md.
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
       # A browser gate for THIS bundle, not a second run of the whole suite.
       #
       # CI runs the full Playwright suite (about 1,400 tests across Chromium,

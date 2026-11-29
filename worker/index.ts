@@ -374,7 +374,9 @@ export default {
       // metadata treatment. Everything else (robots.txt, sitemap.xml, images)
       // is not an HTML document and is handed back byte-for-byte, which is what
       // keeps its _headers content-type and immutable caching intact.
-      return asset.status === 200 && isHtmlDocument(asset)
+      // The bot-check frame is a bare document of its own, not the app shell:
+      // route metadata and structured data have no business in it.
+      return asset.status === 200 && isHtmlDocument(asset) && url.pathname !== '/turnstile-frame'
         ? withSeoMetadata(asset, url.pathname, copy)
         : asset;
     }

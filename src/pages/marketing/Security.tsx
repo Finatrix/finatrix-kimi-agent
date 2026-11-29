@@ -45,7 +45,7 @@ export default function Security() {
         <Grid min={250}>
           <Card title="Collect as little as possible" eyebrow="01">
             The safest data is the data that was never collected. There is no bank connection, no
-            device fingerprinting and no advertising network anywhere on the site.
+            fingerprinting for tracking and no advertising network anywhere on the site.
           </Card>
           <Card title="Enforce in the database" eyebrow="02">
             Access rules live in Postgres, not in the app&rsquo;s pages. A bug in a page cannot hand
@@ -123,7 +123,8 @@ export default function Security() {
           <li>No advertising cookies, no tracking cookies, no third-party ad or analytics network.</li>
           <li>
             No device fingerprinting. We never read your user agent, screen, canvas, fonts or any
-            other device signal to identify you.
+            other device signal to identify you. Where the bot check on the sign-in forms is switched
+            on, Cloudflare reads browser signals to tell people from bots, not to identify you.
           </li>
           <li>
             No cross-session identity in analytics. Product analytics carry a route template such as{' '}

@@ -119,7 +119,7 @@ describe('/login', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'hunter2000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    await waitFor(() => expect(h.signIn).toHaveBeenCalledWith('a@test.invalid', 'hunter2000'));
+    await waitFor(() => expect(h.signIn).toHaveBeenCalledWith('a@test.invalid', 'hunter2000', undefined));
     expect(await screen.findByText('TOOLS PAGE')).toBeInTheDocument();
   });
 
@@ -166,7 +166,7 @@ describe('/login', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Password reset link sent');
-    expect(h.resetPassword).toHaveBeenCalledWith('a@test.invalid');
+    expect(h.resetPassword).toHaveBeenCalledWith('a@test.invalid', undefined);
   });
 
   /**
@@ -288,7 +288,7 @@ describe('/reset-password', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@test.invalid' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send a new reset link' }));
 
-    await waitFor(() => expect(h.resetPassword).toHaveBeenCalledWith('a@test.invalid'));
+    await waitFor(() => expect(h.resetPassword).toHaveBeenCalledWith('a@test.invalid', undefined));
     expect(await screen.findByRole('status')).toHaveTextContent('Check your inbox');
   });
 

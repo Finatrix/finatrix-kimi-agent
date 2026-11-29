@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { safeInternalPath } from '../lib/safePath';
@@ -9,6 +9,7 @@ import AuthShell, {
   OrDivider,
   SocialButton,
 } from '../components/AuthShell';
+import CaptchaCheck, { type CaptchaHandle } from '../components/CaptchaCheck';
 import { authProviders, PROVIDER_LABEL, type OAuthProvider } from '../lib/authProviders';
 
 /** Where a successful sign-in lands when nothing better was requested. */
@@ -53,6 +54,8 @@ export default function Login() {
       : null,
   );
   const [busy, setBusy] = useState(false);
+  // One check serves all three email actions: sign in, reset and resend.
+  const captcha = useRef<CaptchaHandle>(null);
 
   const destination = safeDestination(search);
 
@@ -81,7 +84,8 @@ export default function Login() {
     setError(null);
     setInfo(null);
     setBusy(true);
-    const { error } = await signIn(email.trim(), password);
+    const captchaToken = await captcha.current?.takeToken();
+    const { error } = await signIn(email.trim(), password, captchaToken);
     setBusy(false);
     if (error) {
       setError(error);
@@ -118,7 +122,8 @@ export default function Login() {
     setError(null);
     setInfo(null);
     setBusy(true);
-    const { error } = await resendVerification(email.trim());
+    const captchaToken = await captcha.current?.takeToken();
+    const { error } = await resendVerification(email.trim(), captchaToken);
     setBusy(false);
     if (error) return setError(error);
     setInfo('Verification email sent. Check your inbox, including spam.');
@@ -129,7 +134,8 @@ export default function Login() {
     setError(null);
     setInfo(null);
     setBusy(true);
-    const { error } = await resetPassword(email.trim());
+    const captchaToken = await captcha.current?.takeToken();
+    const { error } = await resetPassword(email.trim(), captchaToken);
     setBusy(false);
     if (error) return setError(error);
     setInfo('Password reset link sent. It expires in an hour.');
@@ -197,6 +203,7 @@ export default function Login() {
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"
         />
+        <CaptchaCheck ref={captcha} />
         <PrimaryButton type="submit" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </PrimaryButton>
