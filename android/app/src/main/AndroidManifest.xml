@@ -151,6 +151,9 @@
          conversation runs in the open app: the plugin stops listening when the
          app is paused. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Voice is optional. Without this the permission implies a required
+         microphone, and Play hides the app from devices that have none. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Android 11+ hides other apps' services unless declared: the phone's
          speech recogniser and its text-to-speech engine. -->

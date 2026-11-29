@@ -116,7 +116,7 @@ privacy policy first (a legal decision), then the override.
 |---|---|---|
 | Parental controls, age assurance | No | |
 | Unrestricted web access | **No** | External links open specific pages the app chose in an in-app browser with no address bar |
-| User-generated content, social media, messaging and chat | No | Nothing a user writes reaches any other user; the AI talks only to the person who asked |
+| User-generated content, social media, messaging and chat | **Yes from 2.0.0** (owner to confirm) | Groups shows members each other's names and expense entries; no public feed or chat |
 | Advertising | No | |
 | Profanity, horror, alcohol/tobacco/drugs | None | The only match in `src/` is a quick-add keyword list (`pub`, `drinks`) filing entries under "Going out" |
 | Medical / health or wellness | None / No | LifeMap's "health" is financial health |
@@ -129,7 +129,7 @@ assistant is one more reason not to claim 4+.
 
 ## 7. App Review notes
 
-**Draft text for version 1.2.0, build 13 (3,933 characters; the field holds
+**Draft text for version 2.0.0, build 14 (3,933 characters; the field holds
 4,000). Not yet saved in App Store Connect.** The 1.1.0 text is in git history.
 
 Check before submitting (Guideline 1.2): Groups lets members see each other's
@@ -138,7 +138,7 @@ remove members, anyone can leave, and reports go to the support address. If
 Apple asks for in-app reporting and blocking, build it and resubmit.
 
 ```
-THIS SUBMISSION: VERSION 1.2.0 (BUILD 13)
+THIS SUBMISSION: VERSION 2.0.0 (BUILD 14)
 New: travel mode with exchange rates; groups and splits; subscription and bill reminders; money calendar and monthly story; bill locker; Share to FinatriX; widgets; Apple Watch app; voice for FinatriX AI; Siri shortcuts; on-device AI on supported devices. All free. Earlier 2.1 requests are answered below.
 
 BUSINESS MODEL (2.1(b), 3.1.1)
@@ -152,7 +152,7 @@ No account is needed: calculators work at once and data stays on the device. For
 iPhone tabs: Home, Budget, Expenses, Goals, Tools. Tools lists Groups, Splits, Money calendar, Subscriptions, Bill locker, Settings and Profile. iPad: the tool bar under the header.
 Expenses: type "340 lunch" in Quick add and tap Add. Import reads the attached CSV, PDF and photo samples (PDF needs iOS 18+).
 
-GROUPS AND SHARED CONTENT (1.2)
+GROUPS AND SHARED CONTENT (2.0)
 Signed-in adults (18+ is confirmed) can create a group and invite people with a private code that expires in 7 days. Only members see its names and expense entries. There is no public feed, search or direct messaging. The admin can remove members and reset the code, anyone can leave, and concerns go to finatrix.hub@gmail.com or finatrix.co/support. No money moves between users.
 
 VOICE, SIRI, ON-DEVICE AI, FINATRIX AI (5.1.2(i))
@@ -255,7 +255,7 @@ Two, declared in `ios/App/App/PrivacyInfo.xcprivacy`:
 
 Nothing read that way leaves the device.
 
-### What 1.2.0 adds to the answers
+### What 2.0.0 adds to the answers
 
 No new data type. Group names, entries and balances are shown to the other
 members and fall under Name, Other Financial Info and Other User Content,
@@ -304,20 +304,57 @@ Six, matching the Play listing so the two stores tell one story:
 
 | Field | Value |
 |---|---|
-| Version | `1.2.0` (`MARKETING_VERSION`) |
+| Version | `2.0.0` (`MARKETING_VERSION`) |
 | Build | increments every upload (`CURRENT_PROJECT_VERSION`) |
 | Copyright | `2026 FinatriX` |
 | Contact email | `finatrix.hub@gmail.com` |
 | Release | Manually release this version |
 
-"What's New in This Version" for 1.2.0:
+"What's New in This Version" for 2.0.0:
 
 ```
-Travel mode: spend in another currency and see it in your own, with dated exchange rates.
-Groups and splits: budget together, share costs and track money lent.
-Subscription and bill reminders, a money calendar and a monthly money story.
-A bill and warranty locker, Share to FinatriX, home-screen and lock-screen widgets, and an Apple Watch app.
-Talk to FinatriX AI by voice. Hide every amount with one switch.
+FinatriX 2.0 is our biggest update yet. Your money plan now travels with you, listens to you, sits on your wrist and works with the people you share costs with. Still free.
+
+SPEND ABROAD WITH CONFIDENCE
+• Travel mode: log spending in the local currency and see it in yours, using a dated exchange rate you can change.
+• Add your card fee, set a trip budget, include flights booked earlier, and get a clear trip summary.
+
+SHARE COSTS WITHOUT THE AWKWARDNESS
+• Groups: budget together as a family or couple, or split costs with flatmates and friends.
+• Invite with a private code, see changes live, settle up, and have only your share land in your tracker.
+• Add children as names, save toward a group goal, and run a trip group in another currency.
+• Lent or borrowed money? Track it separately, with a ready-made reminder you send yourself.
+
+TALK TO YOUR MONEY
+• Ask FinatriX AI by voice and hear the answer, or go hands-free.
+• Say "Add 200 for coffee", set a budget or open a calculator. You confirm every change before it is saved.
+• Voice recognition covers English and Hindi; other languages work with keyboard dictation.
+• Start it with Siri: "Talk to FinatriX".
+• With Apple Intelligence, some quick requests are handled on your iPhone.
+
+AT A GLANCE
+• Home Screen and Lock Screen widgets show what is safe to spend today. Lock Screen amounts stay hidden until you choose to show them.
+• New Apple Watch app and complication: check your safe-to-spend and add an expense from your wrist.
+• Hide amounts: one tap masks your numbers in public.
+
+NEVER BE CAUGHT OUT
+• Subscription radar: see what your repeat charges cost in a year.
+• Bill and renewal reminders before money leaves.
+• Money calendar: pay days, bills and your expected balance, with an early warning for tight days. Always labelled an estimate.
+• Monthly money story: your month in a few swipeable cards, shareable with amounts hidden.
+
+LESS TYPING
+• Share a statement screenshot or bill photo to FinatriX from other apps.
+• Scan a receipt and check the filled-in expense before saving.
+• Bill locker: keep bills and warranty dates together and get a reminder before cover ends. Photos stay on your device.
+
+AI features are optional and ask your permission first. The numbers always come from your own data and FinatriX's calculators.
+```
+
+Promotional text for 2.0.0:
+
+```
+New in 2.0: travel mode, shared groups, voice, widgets, an Apple Watch app, a bill locker and a money calendar. Plan your money and keep control.
 ```
 
 "What's New in This Version" for 1.1.0 (kept for the record):
