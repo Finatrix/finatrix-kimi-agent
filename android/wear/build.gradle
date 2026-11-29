@@ -1,0 +1,102 @@
+/*
+ * FinatriX for Wear OS (docs/WATCH.md): the Android counterpart of the Apple
+ * Watch app. It shows the phone's safe-to-spend figure (app, tile,
+ * complication) and queues a quick add for the phone. No money maths, no
+ * network calls, no account.
+ */
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+// The phone app's signing setup, unchanged: the Data Layer only connects two
+// apps with the same application id AND the same signing certificate.
+def keystorePropsFile = rootProject.file("keystore.properties")
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+/*
+ * Version codes. Play needs every upload of co.finatrix.app, phone or watch, to
+ * carry a different versionCode. The phone uses small numbers (13 so far); the
+ * watch is 1,000,000 plus its own build number, so the two can never collide:
+ *   ./gradlew :wear:bundleRelease -PfxWearBuild=1 -PfxVersionName=2.1.0
+ */
+def fxWearBuild = (project.findProperty("fxWearBuild") ?: "1").toInteger()
+if (fxWearBuild < 1 || fxWearBuild > 999999) {
+    throw new GradleException("fxWearBuild must be between 1 and 999999, got $fxWearBuild")
+}
+def fxVersionName = (project.findProperty("fxVersionName") ?: "1.0.0").toString()
+
+android {
+    namespace = "co.finatrix.app.wear"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "co.finatrix.app"
+        // Wear OS 3 and later.
+        minSdkVersion 30
+        // 35, not the phone's 36, on purpose: from target 36, Wear OS 6 keeps an
+        // app on the dimmed always-on screen as it is, amount included. At 35
+        // the system blurs it there. 35 is Play's requirement for Wear OS.
+        targetSdkVersion 35
+        versionCode 1000000 + fxWearBuild
+        versionName fxVersionName
+    }
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile rootProject.file(keystoreProps["storeFile"])
+                storePassword keystoreProps["storePassword"]
+                keyAlias keystoreProps["keyAlias"]
+                keyPassword keystoreProps["keyPassword"]
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystorePropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+    buildFeatures {
+        compose = true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions {
+        jvmTarget = "21"
+    }
+    sourceSets {
+        // The names shared with the phone app (WatchPaths.java).
+        main.java.srcDirs += '../shared/java'
+    }
+}
+
+dependencies {
+    implementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
+
+    implementation "androidx.activity:activity-compose:$androidxActivityVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.wear:wear-input:$androidxWearInputVersion"
+    implementation "androidx.wear.compose:compose-foundation:$wearComposeVersion"
+    implementation "androidx.wear.compose:compose-material3:$wearComposeVersion"
+    implementation "androidx.wear.compose:compose-navigation:$wearComposeVersion"
+
+    // Tile and watch-face complication.
+    implementation "androidx.wear.tiles:tiles:$wearTilesVersion"
+    implementation "androidx.wear.protolayout:protolayout:$wearProtoLayoutVersion"
+    implementation "androidx.wear.protolayout:protolayout-material3:$wearProtoLayoutVersion"
+    implementation "androidx.wear.watchface:watchface-complications-data-source:$wearComplicationsVersion"
+    implementation "androidx.concurrent:concurrent-futures:$androidxConcurrentVersion"
+
+    // Reads the phone's JSON; plain JVM code, so the parsing is unit-testable.
+    implementation "com.google.code.gson:gson:$gsonVersion"
+
+    testImplementation "junit:junit:$junitVersion"
+}

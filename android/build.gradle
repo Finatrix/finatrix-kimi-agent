@@ -9,6 +9,11 @@ buildscript {
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
         classpath 'com.google.gms:google-services:4.4.4'
+        // The Wear OS app (wear/) is Kotlin and Compose. One Kotlin version for the
+        // whole build: the local-notifications plugin reads the same variable.
+        def kotlinGradleVersion = '2.0.21'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinGradleVersion"
+        classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinGradleVersion"
 
         // NOTE: Do not place your application dependencies here; they belong
         // in the individual module build.gradle files

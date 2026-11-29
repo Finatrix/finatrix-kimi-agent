@@ -140,6 +140,19 @@ Output: `android/app/build/outputs/bundle/release/app-release.aab` (R8-minified,
 5. Complete *Grow → Store presence* (§7) and *Policy → App content* (§9).
 6. Promote to production (staged rollout: start at 20%).
 
+### The Wear OS app
+
+`android/wear/` is a second app under the same application id and upload key,
+with its own version codes (`1000000 + build number`) and its own Play track:
+
+```bash
+scripts/android-build.sh wear-debug                 # unit tests + debug APK
+scripts/android-build.sh wear-release 1 2.1.0       # watch build number, versionName
+```
+
+The release script builds only `:app`; the watch is never bundled by accident.
+Play setup, testing and the design are in [WATCH.md](WATCH.md).
+
 ## 7. Store listing
 
 Graphics are in `android/store/` (regenerate with `npm run android:assets`):
@@ -280,7 +293,11 @@ If `android/` is ever regenerated with `npx cap add android`, re-apply:
 - `AppLockPlugin.java` — the optional app lock: the system unlock prompt, and
   keeping the app out of recents
 - `res/values*/colors.xml`, `styles.xml`, `drawable/splash.xml`, `mipmap-*` (run `npm run android:assets`)
-- `app/build.gradle` — signing from `keystore.properties`, R8, versioning, asset exclusions
+- `app/build.gradle` — signing from `keystore.properties`, R8, versioning, asset
+  exclusions, the `../shared/java` source folder and `play-services-wearable`
+- `watch/` and its listener service in the manifest, plus `wear/` and `shared/`
+  with their lines in `settings.gradle`, `build.gradle` (Kotlin plugins) and
+  `variables.gradle` — the Wear OS app (docs/WATCH.md)
 - `.gitignore` — keystores
 
 ## 11. Production access application — answer template

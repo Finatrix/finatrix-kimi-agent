@@ -23,6 +23,10 @@
         <!-- The home-screen widget's copy of today's figures (widget/WidgetData.java):
              derived from the same on-device records, so it stays with them. -->
         <exclude domain="sharedpref" path="fx_widget.xml" />
+        <!-- The same for the watch: the figures sent to it, and expenses from it
+             not yet saved (the watch keeps its own copy until they are). -->
+        <exclude domain="sharedpref" path="fx_watch.xml" />
+        <exclude domain="sharedpref" path="fx_watch_inbox.xml" />
     </cloud-backup>
     <!-- No <device-transfer> element: Android then transfers everything,
          which is the intent. Listing includes instead would silently drop any

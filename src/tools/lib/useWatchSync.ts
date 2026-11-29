@@ -5,17 +5,17 @@ import { affectsWatch, currentWatchContext } from './watchData';
 import { ingestWatchExpenses } from './watchInbox';
 
 /**
- * Keeps the Apple Watch app in step with the records, and takes in expenses
- * added on the watch. Mounted once by the tools shell next to `useWidgetSync`;
- * does nothing outside the iPhone app. Debounced like the widget: an import
- * writes hundreds of entries in a burst.
+ * Keeps the watch app (Apple Watch or Wear OS) in step with the records, and
+ * takes in expenses added on the watch. Mounted once by the tools shell next to
+ * `useWidgetSync`; does nothing in a browser. Debounced like the widget: an
+ * import writes hundreds of entries in a burst.
  *
  * Taking in is idempotent (watchInbox.ts), so running it on every foreground,
  * on every "new from the watch" event and on mount cannot add an entry twice.
  */
 export function useWatchSync(): void {
   useEffect(() => {
-    if (nativePlatform() !== 'ios') return;
+    if (!nativePlatform()) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
     let busy = false;

@@ -19,7 +19,7 @@ The list of new features we are planning, with what was decided for each. The bu
 | 13 | [Money calendar](#13-money-calendar) | Built: step 2.8 (PR 32) |
 | 14 | [Private on-device AI](#14-private-on-device-ai) | Built: step 3.7 (PR 44). Real-phone checks owed |
 | 15 | [Indian languages](#15-indian-languages) | **Dropped** by the owner (25 Nov 2026). Was step 3.6 |
-| 16 | [Watch app](#16-watch-app) | Built: step 3.8 (PR 41), Apple Watch only. Wear OS designed in WATCH.md, not built |
+| 16 | [Watch app](#16-watch-app) | Built: step 3.8. Apple Watch (PR 41, in 2.0.0); Wear OS for the next release. Neither run on a real watch ([WATCH.md](WATCH.md)) |
 
 ---
 

@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity {
         // App-local plugins register before the bridge starts.
         registerPlugin(SystemUiPlugin.class);
         registerPlugin(FileExportPlugin.class);
+        registerPlugin(co.finatrix.app.watch.WatchPlugin.class);
         registerPlugin(AppLockPlugin.class);
         registerPlugin(VoicePlugin.class);
         registerPlugin(SharePlugin.class);

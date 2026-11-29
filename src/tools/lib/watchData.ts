@@ -1,5 +1,6 @@
 /**
- * What the Apple Watch app shows, worked out by the phone app (step 3.8).
+ * What the watch apps (Apple Watch and Wear OS) show, worked out by the phone
+ * app (step 3.8).
  *
  * The watch does no maths. It prints `WatchContext`, which wraps the widget
  * document (`widgetData.ts`, the same daily safe-to-spend figure and the same
