@@ -2,10 +2,10 @@
  * India — the market FinatriX was built for.
  *
  * Everything here is a re-export of the constants the tools already shipped
- * with. Nothing is recalculated, rephrased or re-rated: this file exists so that
- * India becomes *one of* the markets rather than the hard-coded assumption
- * underneath all of them, and the parity suites are what prove the values made
- * the trip unchanged.
+ * with. Nothing is recalculated here: this file exists so that India becomes
+ * *one of* the markets rather than the hard-coded assumption underneath all of
+ * them, and the parity suites are what prove the values made the trip. The only
+ * figures re-rated since are the dated ones listed beside `PS_OPTS`.
  *
  * The one genuine addition is provenance. `asOf` and `sources` were not part of
  * the original tables, and their absence was a real gap — a reader looking at
@@ -31,6 +31,7 @@ export const IN_MARKET: MarketPack = {
     'RBI and scheduled-bank published card rates',
     'AMFI category averages for debt mutual funds',
     'Income Tax Act provisions current for AY 2026–27',
+    'Checked 29 November 2026: savings and 1-year FD rates (SBI card rates) and the 91-day T-bill yield (RBI auction of 25 November 2026); other figures are as of June 2026',
   ],
   icon: 'bank',
 

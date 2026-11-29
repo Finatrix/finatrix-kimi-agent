@@ -5,9 +5,9 @@
  *
  * MARKETS
  * -------
- * `PS_OPTS` is the Indian instrument set and stays exactly what it was — the
- * parity suite compares it field-for-field against the archived original. What
- * changed is that `computeParkSmart` now takes the instrument list and its tax
+ * `PS_OPTS` is the Indian instrument set. The parity suite compares it
+ * field-for-field against the archived original, allowing only the dated rate
+ * re-baselines it lists by name. The first change to the port was that `computeParkSmart` now takes the instrument list and its tax
  * treatments as an optional argument, defaulting to India's. A market pack
  * (see `markets/`) supplies a different list; the ranking arithmetic below
  * never learns which country it is pricing.
@@ -36,13 +36,28 @@ export interface ParkOption {
   minM: number;
 }
 
+/**
+ * Dated figures, read from the publisher on 29 November 2026. Every other row
+ * (and the Small Finance Bank ranges in the descriptions) is still the June 2026
+ * indicative figure: no official source for it has been checked.
+ *
+ * - Savings account 2.5%: State Bank of India, savings bank deposit rate, all
+ *   balances, effective 15 June 2025. The RBI "Current Rates" panel agrees.
+ *   https://sbi.bank.in/web/interest-rates/savings-bank-deposits
+ * - Bank FD (1 yr) 6.25%: State Bank of India, retail term deposit below ₹3
+ *   crore, 1 year to less than 2 years, general public, effective 15 December
+ *   2025. https://sbi.bank.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits
+ * - 91-day T-Bill 5.88%: Reserve Bank of India, auction result of 25 November
+ *   2026, implicit yield at cut-off 5.8846%.
+ *   https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64039
+ */
 export const PS_OPTS: ParkOption[] = [
-  { n: 'Savings account', rate: 3.5, tax: 'slab80tta', liquid: true, risk: 'None', ic: 'bank', d: 'Instant access. First ₹10K interest tax-free under 80TTA (old regime). Small Finance Banks offer 6–7%.', minM: 0 },
+  { n: 'Savings account', rate: 2.5, tax: 'slab80tta', liquid: true, risk: 'None', ic: 'bank', d: 'Instant access. First ₹10K interest tax-free under 80TTA (old regime). Small Finance Banks offer 6–7%.', minM: 0 },
   { n: 'Liquid mutual fund', rate: 7.0, tax: 'slab', liquid: true, risk: 'Very low', ic: 'invest-cat', d: 'Redeems next business day. Category avg 30-day annualised ~7%. Ideal 1 week – 3 months.', minM: 0 },
   { n: 'Overnight fund', rate: 6.2, tax: 'slab', liquid: true, risk: 'Negligible', ic: 'clock', d: '1-day maturity paper. Safest MF category. Slightly below liquid funds but zero duration risk.', minM: 0 },
-  { n: 'Bank FD (1 yr)', rate: 7.0, tax: 'slab', liquid: false, risk: 'None*', ic: 'lock', d: 'SBI/HDFC: 6.5–7%. Small Finance Banks: 7.5–8%. DICGC insured to ₹5L. ~1% premature exit penalty.', minM: 1 },
+  { n: 'Bank FD (1 yr)', rate: 6.25, tax: 'slab', liquid: false, risk: 'None*', ic: 'lock', d: 'SBI: 6.25%. Small Finance Banks: 7.5–8%. DICGC insured to ₹5L. ~1% premature exit penalty.', minM: 1 },
   { n: 'Arbitrage fund', rate: 7.1, tax: 'equity', liquid: true, risk: 'Low', ic: 'refresh', d: 'Exploits cash-futures spread. Equity tax: 20% STCG, 12.5% LTCG above ₹1.25L. Best for 20–30% slab holders after 3+ months.', minM: 3 },
-  { n: '91-day T-Bill', rate: 6.5, tax: 'slab', liquid: false, risk: 'None', ic: 'bills', d: 'Government of India backed. Zero credit risk. Buy via RBI Retail Direct or a debt MF.', minM: 3 },
+  { n: '91-day T-Bill', rate: 5.88, tax: 'slab', liquid: false, risk: 'None', ic: 'bills', d: 'Government of India backed. Zero credit risk. Buy via RBI Retail Direct or a debt MF.', minM: 3 },
   { n: 'Money market fund', rate: 6.8, tax: 'slab', liquid: true, risk: 'Very low', ic: 'dollar', d: 'CDs, CPs, T-bills up to 1-year. Lower volatility than liquid, slightly higher yield.', minM: 1 },
   { n: 'Ultra short duration', rate: 7.0, tax: 'slab', liquid: true, risk: 'Low', ic: 'zap', d: '3–6 month Macaulay duration. Minor NAV moves. Good for 3–9 month horizon.', minM: 3 },
   { n: 'Short duration fund', rate: 7.4, tax: 'slab', liquid: true, risk: 'Low–med', ic: 'trending', d: '1–3 year bond portfolio. Higher yield but sensitive to rate changes. Best for 6+ months.', minM: 6 },
@@ -115,7 +130,7 @@ export interface ParkInstruments {
 }
 
 /**
- * India — the original instrument set and thresholds, unchanged.
+ * India — the original instrument set and thresholds.
  * `computeParkSmart` uses this when no pack is passed, which is what keeps the
  * parity suite (and every existing caller) on exactly the code that shipped.
  */
