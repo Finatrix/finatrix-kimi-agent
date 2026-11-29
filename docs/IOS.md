@@ -110,6 +110,10 @@ Supabase dashboard, and none of it can be done from the repository.
    Groups** entry and nothing else (`FinatriXWidget.entitlements`); the app
    writes the widget's figures there (docs/WIDGETS.md).
 
+   **Push Notifications** is added to `co.finatrix.app` only when group
+   notifications are switched on, together with the `aps-environment`
+   entitlement ([PUSH.md](PUSH.md)).
+
    They must match `ios/App/App/App.entitlements` exactly. A capability in the
    entitlements file but not on the App ID is a code-signing failure. Automatic
    signing creates the App ID with both from that file on the first build with

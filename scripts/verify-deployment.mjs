@@ -99,6 +99,10 @@ const FUNCTIONS = [
   'apple-token',
   'careers-scan',
   'group-join',
+  // Group notifications. Deployed switched off; its tables (migration
+  // 20261129000100) join REQUIRED_RELATIONS when push is switched on
+  // (docs/PUSH.md), not before, or deploys would stop until the SQL is run.
+  'group-push',
 ];
 
 const results = [];
@@ -230,6 +234,9 @@ function collectDrift(slugs) {
   let sample = null;
 
   for (const slug of slugs) {
+    // A function added by the commit being deployed has no source in the
+    // previous one (FX_FUNCTIONS_ROOT), so nothing deployed it yet.
+    if (tsFilesUnder(join(SOURCE_ROOT, 'supabase/functions', slug)).length === 0) continue;
     try {
       execFileSync('npx', ['--yes', 'supabase@3.0.0', 'functions', 'download', slug, '--project-ref', PROJECT_REF],
         { cwd: work, stdio: 'pipe' });

@@ -38,6 +38,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SharePlugin.class);
         registerPlugin(co.finatrix.app.widget.WidgetPlugin.class);
         registerPlugin(OnDeviceAiPlugin.class);
+        registerPlugin(PushStatusPlugin.class);
         super.onCreate(savedInstanceState);
         // Draw under the status and navigation bars on every Android version,
         // not only 15+ where it is enforced. The page pads itself from the

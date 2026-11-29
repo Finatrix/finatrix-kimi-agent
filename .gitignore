@@ -22,6 +22,12 @@ dist-verify
 # a password manager and in edge-function secrets (scripts/configure-apple-signin.mjs).
 *.p8
 
+# Firebase (group notifications, docs/PUSH.md): the apps' config files and the
+# service-account key, which belongs only in the edge-function secrets.
+google-services.json
+GoogleService-Info.plist
+*firebase-adminsdk*.json
+
 # Signed iOS archives and exported .ipa files (scripts/ios-release.sh).
 ios/release-candidates/
 
