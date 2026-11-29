@@ -18,7 +18,7 @@ if (keystorePropsFile.exists()) {
 /*
  * versionCode must strictly increase with every upload to Play; versionName is
  * what users see. Pass both at release time:
- *   ./gradlew bundleRelease -PfxVersionCode=2 -PfxVersionName=1.0.1
+ *   ./gradlew :app:bundleRelease -PfxVersionCode=2 -PfxVersionName=1.0.1
  */
 def fxVersionCode = (project.findProperty("fxVersionCode") ?: "1").toInteger()
 def fxVersionName = (project.findProperty("fxVersionName") ?: "1.0.0").toString()
