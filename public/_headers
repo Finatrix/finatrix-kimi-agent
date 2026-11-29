@@ -40,9 +40,12 @@
 #   media-src 'none'     No <audio> or <video> anywhere. Stated so that adding
 #                        one is a deliberate edit here rather than a silent
 #                        inheritance from default-src.
-#   frame-src 'none'     Nothing is framed, and the app is not an embedder.
-#                        With object-src 'none' already set, this closes the
-#                        other half of "load a document inside this one".
+#   frame-src            One thing is framed: our own /turnstile-frame (the bot
+#                        check on the email sign-in forms). 'self' is the
+#                        website; the origin by name is for the installed apps,
+#                        where 'self' is the bundle on the device. Cloudflare's
+#                        script and challenge are allowed on that page only
+#                        (its own rule below), never in the app's own document.
 #
 # Each is a tightening on today's effective policy or a pin at it. Verified
 # against the codebase first — a directive here for something the app DOES use
@@ -83,10 +86,21 @@
   X-Permitted-Cross-Domain-Policies: none
 
 /
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-8sIkMSAQhH4cmqemj6kE1Bs/6aBQrXGsMGgKxYpye5g='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'none'; connect-src 'self' https://uspbsgbggurggsfsontq.supabase.co wss://uspbsgbggurggsfsontq.supabase.co https://finatrix.co; worker-src 'self'; manifest-src 'self'; frame-src 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-8sIkMSAQhH4cmqemj6kE1Bs/6aBQrXGsMGgKxYpye5g='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'none'; connect-src 'self' https://uspbsgbggurggsfsontq.supabase.co wss://uspbsgbggurggsfsontq.supabase.co https://finatrix.co; worker-src 'self'; manifest-src 'self'; frame-src 'self' https://finatrix.co; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'self'
 
 /index.html
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-8sIkMSAQhH4cmqemj6kE1Bs/6aBQrXGsMGgKxYpye5g='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'none'; connect-src 'self' https://uspbsgbggurggsfsontq.supabase.co wss://uspbsgbggurggsfsontq.supabase.co https://finatrix.co; worker-src 'self'; manifest-src 'self'; frame-src 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-8sIkMSAQhH4cmqemj6kE1Bs/6aBQrXGsMGgKxYpye5g='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'none'; connect-src 'self' https://uspbsgbggurggsfsontq.supabase.co wss://uspbsgbggurggsfsontq.supabase.co https://finatrix.co; worker-src 'self'; manifest-src 'self'; frame-src 'self' https://finatrix.co; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'self'
+
+# The bot check (public/turnstile-frame.html), framed by the sign-up, sign-in
+# and password-reset forms. It is a document with its own, narrower policy: the
+# only page allowed to load Cloudflare Turnstile. frame-ancestors admits the
+# website and the two apps (capacitor://localhost on iOS, https://localhost on
+# Android) and nobody else; the same list is in turnstile-frame.js, which will
+# not hand a token to any other parent. X-Frame-Options is detached because its
+# SAMEORIGIN would refuse the apps, and frame-ancestors supersedes it.
+/turnstile-frame
+  ! X-Frame-Options
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'unsafe-inline'; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'self' https://localhost capacitor://localhost
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

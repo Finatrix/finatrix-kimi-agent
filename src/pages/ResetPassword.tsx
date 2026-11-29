@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import AuthShell, { Field, PrimaryButton, Notice } from '../components/AuthShell';
+import CaptchaCheck, { type CaptchaHandle } from '../components/CaptchaCheck';
 
 /** Matches the minimum enforced at sign-up, so the two never disagree. */
 const MIN_PASSWORD_LENGTH = 8;
@@ -41,6 +42,7 @@ export default function ResetPassword() {
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const captcha = useRef<CaptchaHandle>(null);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -61,7 +63,8 @@ export default function ResetPassword() {
     setError(null);
     setInfo(null);
     setBusy(true);
-    const { error } = await resetPassword(email.trim());
+    const captchaToken = await captcha.current?.takeToken();
+    const { error } = await resetPassword(email.trim(), captchaToken);
     setBusy(false);
     // Reported as an error when it is one. Routing a failure into the success
     // notice — which is what the sign-in page used to do — paints a red
@@ -184,6 +187,7 @@ export default function ResetPassword() {
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
         />
+        <CaptchaCheck ref={captcha} />
         <PrimaryButton type="submit" disabled={busy}>
           {busy ? 'Sending…' : 'Send a new reset link'}
         </PrimaryButton>

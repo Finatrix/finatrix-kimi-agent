@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { track } from '../lib/analytics';
@@ -9,6 +9,7 @@ import AuthShell, {
   OrDivider,
   SocialButton,
 } from '../components/AuthShell';
+import CaptchaCheck, { type CaptchaHandle } from '../components/CaptchaCheck';
 import { authProviders, PROVIDER_LABEL, type OAuthProvider } from '../lib/authProviders';
 
 export default function Signup() {
@@ -22,6 +23,7 @@ export default function Signup() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const captcha = useRef<CaptchaHandle>(null);
 
   /**
    * Reaching the form is the top of the funnel.
@@ -44,7 +46,13 @@ export default function Signup() {
     if (!agreed)
       return setError('Please accept the Terms & Conditions and Privacy Policy to continue.');
     setBusy(true);
-    const { error, needsConfirmation } = await signUp(email.trim(), password, name.trim());
+    const captchaToken = await captcha.current?.takeToken();
+    const { error, needsConfirmation } = await signUp(
+      email.trim(),
+      password,
+      name.trim(),
+      captchaToken,
+    );
     setBusy(false);
     if (error) return setError(error);
     // The account now exists. `step` distinguishes the two endings, because they
@@ -192,6 +200,8 @@ export default function Signup() {
             , and understand FinatriX is for education only and not financial advice.
           </span>
         </label>
+
+        <CaptchaCheck ref={captcha} />
 
         <PrimaryButton type="submit" disabled={busy}>
           {busy ? 'Creating account…' : 'Create account'}

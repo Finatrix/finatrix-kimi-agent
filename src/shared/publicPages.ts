@@ -530,7 +530,7 @@ const LAUNCH_PAGES: readonly PublicPage[] = [
       'The security controls behind FinatriX: row-level database isolation, encrypted transport, no card data on our servers, and what we deliberately never collect.',
     heading: 'Trust & security',
     lede: 'Who stores your data, who can see it and what protects it, described concretely enough to check — with an honest list of what we have not done yet.',
-    updated: '2026-11-06',
+    updated: '2026-11-29',
     priority: 0.6,
     changefreq: 'monthly',
     faq: [
@@ -548,7 +548,7 @@ const LAUNCH_PAGES: readonly PublicPage[] = [
       },
       {
         q: 'What does FinatriX deliberately not collect?',
-        a: 'No advertising or tracking cookies, no device fingerprinting, no reading of your browser history, no bank connection and no third-party ad networks. Analytics carry a route template such as /tools/:tool, never the amounts you enter.',
+        a: 'No advertising or tracking cookies, no device fingerprinting for tracking (a bot check on the sign-in forms, where switched on, reads browser signals only to tell people from bots), no reading of your browser history, no bank connection and no third-party ad networks. Analytics carry a route template such as /tools/:tool, never the amounts you enter.',
       },
     ],
   },
@@ -656,7 +656,7 @@ const LAUNCH_PAGES: readonly PublicPage[] = [
     description:
       'How FinatriX handles your data: what is stored locally in your browser, what syncs to your account, what is never collected, and how to delete it all.',
     ogKey: 'privacy',
-    updated: '2026-11-25',
+    updated: '2026-11-29',
     priority: 0.3,
     changefreq: 'yearly',
   },

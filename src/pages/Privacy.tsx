@@ -150,6 +150,27 @@ export default function Privacy() {
         where required by law.
       </P>
 
+      <H2 id="bot-check">Bot check on sign-up and sign-in</H2>
+      <P>
+        To stop automated sign-ups and password guessing, the forms for creating an account,
+        signing in with email, and asking for a password-reset or verification email may run
+        Cloudflare Turnstile. When it runs, on the website or in our apps, Cloudflare receives your
+        IP address and technical signals from your browser or device (such as its settings and how
+        the check behaves) and issues a one-time pass, which our authentication provider verifies
+        with Cloudflare. The check is not given your name, email address, password or tool data,
+        and it may store what it needs on your device to work. See{' '}
+        <a
+          href="https://www.cloudflare.com/turnstile-privacy-policy/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="fx-prose-link"
+        >
+          Cloudflare&rsquo;s Turnstile privacy notice
+        </a>
+        . The check starts when one of those screens opens; signing in with Google or Apple does not
+        depend on it.
+      </P>
+
       <H2 id="ai">FinatriX AI</H2>
       <P>
         FinatriX AI is optional and available when you are signed in. When you ask it a

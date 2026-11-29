@@ -94,6 +94,35 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+describe('AuthProvider — bot check token', () => {
+  it('sends the token with all four email operations', async () => {
+    const { AuthProvider, useAuth } = await loadProvider();
+    const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+    await act(async () => {
+      await result.current.signUp('a@test.invalid', 'password', 'A', 'tok-signup');
+      await result.current.signIn('a@test.invalid', 'password', 'tok-signin');
+      await result.current.resendVerification('a@test.invalid', 'tok-resend');
+      await result.current.resetPassword('a@test.invalid', 'tok-reset');
+    });
+    expect(h.signUp.mock.calls[0][0].options.captchaToken).toBe('tok-signup');
+    expect(h.signInWithPassword.mock.calls[0][0].options.captchaToken).toBe('tok-signin');
+    expect(h.resend.mock.calls[0][0].options.captchaToken).toBe('tok-resend');
+    expect(h.resetPasswordForEmail.mock.calls[0][1].captchaToken).toBe('tok-reset');
+  });
+
+  it.each([
+    { code: 'captcha_failed', status: 400, message: 'captcha protection: request disallowed (no captcha_token found)' },
+    { status: 500, message: 'captcha verification process failed' },
+  ])('explains a captcha refusal ($status) without blaming the email', async (error) => {
+    h.resetPasswordForEmail.mockResolvedValue({ error });
+    const { AuthProvider, useAuth } = await loadProvider();
+    const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+    let outcome: { error: string | null } | undefined;
+    await act(async () => { outcome = await result.current.resetPassword('a@test.invalid'); });
+    expect(outcome?.error).toBe('The security check did not finish. Wait for it to complete, then try again.');
+  });
+});
+
 describe('AuthProvider — rejected requests', () => {
   const actions = {
     signUp: (auth: ReturnType<AuthModule['useAuth']>) => auth.signUp('a@test.invalid', 'password', 'A'),
