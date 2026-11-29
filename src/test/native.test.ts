@@ -343,6 +343,19 @@ describe('one app identity across every file that declares it', () => {
     expect(keysOf('ios/App/App/Info.plist')).not.toContain('NSAppTransportSecurity');
   });
 
+  it('declares UserDefaults in every target whose code uses it', () => {
+    // Apple rejects an upload whose code touches a required-reason API that its
+    // own bundle's manifest does not declare.
+    for (const path of ['ios/App/App/PrivacyInfo.xcprivacy', 'ios/App/ExtensionPrivacy/PrivacyInfo.xcprivacy']) {
+      const manifest = read(path);
+      expect(manifest).toContain('<string>NSPrivacyAccessedAPICategoryUserDefaults</string>');
+      expect(manifest).toContain('<string>1C8F.1</string>');
+    }
+    // One build file each for the widget, the watch app and the watch widget.
+    const project = read('ios/App/App.xcodeproj/project.pbxproj');
+    expect(project.match(/isa = PBXBuildFile; fileRef = FAF700000000000000000001 /g)).toHaveLength(3);
+  });
+
   it('declares no tracking, on a bundle that contains no tracker', () => {
     const manifest = read('ios/App/App/PrivacyInfo.xcprivacy');
     expect(manifest).toMatch(/<key>NSPrivacyTracking<\/key>\s*<false\/>/);

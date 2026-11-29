@@ -29,10 +29,11 @@
 	  files inside the app container, for a purpose the user initiated. Nothing
 	  read this way leaves the device.
 
-	  Nothing else applies. Capacitor 8's KeyValueStore is file-based rather than
-	  UserDefaults-backed (KeyValueStore.swift `FileStore`), so the UserDefaults
-	  category is genuinely not used — checked in the source rather than assumed
-	  from the plugin list.
+	  UserDefaults is declared for FinatriX's own native code. CA92.1: the app's own
+	  standard defaults (WatchBridge.swift keeps the watch expense inbox there).
+	  1C8F.1: the App Group defaults shared with the widget and the watch
+	  (FxWidgetPlugin.swift). Capacitor 8's KeyValueStore is file-based and does
+	  not use them. The widget and watch targets carry ExtensionPrivacy/.
 	-->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
@@ -42,6 +43,15 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>

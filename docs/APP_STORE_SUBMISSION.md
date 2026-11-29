@@ -129,64 +129,49 @@ assistant is one more reason not to claim 4+.
 
 ## 7. App Review notes
 
-**Draft text for version 1.1.0, build 11 (3,985 characters; the field holds 4,000) — NOT yet
-saved in App Store Connect; the text saved on 2026-10-30 for build 10 was 3,973 characters.** It answers every request Apple has made so
-far, in the Notes field itself, as 2.1 asks:
+**Draft text for version 1.2.0, build 13 (3,933 characters; the field holds
+4,000). Not yet saved in App Store Connect.** The 1.1.0 text is in git history.
 
-- TestFlight beta, 2026-10-02, 2.1(a): demo access (Sign-In Information).
-- 2026-10-04, 2.1 Information Needed: purpose, access, external services,
-  regions, regulated-industry position ([APP_REVIEW_2_1_RESPONSE.md](APP_REVIEW_2_1_RESPONSE.md)).
-- 2026-10-21, 2.1(b) Information Needed: business model / paid content —
-  answered by reply on 2026-10-22 and now stated up front.
-
-Two lines of the previous text were wrong and are gone: "The website has a
-paid plan through Stripe" (nothing is on sale — `CAREERS_AVAILABLE` is false —
-and it is the likely trigger of the 2.1(b) question) and "planned and announced
-to release on October 14, 2026". The paths follow the October design pass: no
-side menu; account deletion is account button › Profile; FinatriX AI is a
-header button on iPhone and the bottom-right button on iPad. The sample files
-are `docs/launch/finatrix-review-samples.zip`, attached to the version.
+Check before submitting (Guideline 1.2): Groups lets members see each other's
+names and entries. There is no in-app report or block button; the admin can
+remove members, anyone can leave, and reports go to the support address. If
+Apple asks for in-app reporting and blocking, build it and resubmit.
 
 ```
-THIS SUBMISSION: VERSION 1.1.0 (BUILD 11)
-Adds an optional app lock (Tools > Settings > App lock). It is off by default, so Face ID is never requested unless a user switches it on; it then uses Face ID, Touch ID or the device passcode as a privacy screen only and does not encrypt data. Also lets a user correct an imported transaction's amount before adding it. No change to data use or business model.
-Earlier 2.1 requests are answered below.
+THIS SUBMISSION: VERSION 1.2.0 (BUILD 13)
+New: travel mode with exchange rates; groups and splits; subscription and bill reminders; money calendar and monthly story; bill locker; Share to FinatriX; widgets; Apple Watch app; voice for FinatriX AI; Siri shortcuts; on-device AI on supported devices. All free. Earlier 2.1 requests are answered below.
 
 BUSINESS MODEL (2.1(b), 3.1.1)
-FinatriX is free. It has no in-app purchases, subscriptions, ads, prices, paywalls or links to any purchase, and nothing in it is unlocked by buying anything anywhere. Every feature works for every user, with or without an account. Our website sells nothing either. If we ever sell features in the app, we will use In-App Purchase.
+FinatriX is free. No in-app purchases, subscriptions, ads, prices, paywalls or links to any purchase, and nothing is unlocked by buying anything anywhere. Our website sells nothing either. If we ever sell features in the app, we will use In-App Purchase.
 
 WHAT IT IS
-A personal-finance planning and education app for adults, mainly in India (reference packs for India, US, UK, UAE, Australia, Singapore, China). It splits take-home pay 50/30/20, logs a spend from one line of text, works a goal back to the monthly saving it needs, and shows the working behind every number. It holds no money, moves no money and gives no personal advice.
+A personal-finance planning and education app for adults, mainly in India (reference packs for India, US, UK, UAE, Australia, Singapore, China). It holds no money, moves no money and gives no personal advice.
 
 HOW TO REVIEW IT
-No account is needed: every calculator works at once and data stays on the device. For sample data, sign in with the demo account in Sign-In Information: tap Sign in (top right), then use the email form under "or sign in with email". Sign in with Apple is offered alongside Google (4.8).
-iPhone: tab bar at the bottom: Home, Budget, Expenses, Goals, Tools. Tools lists everything else (Net Worth, LifeMap, Reports, Calendar, Settings, Profile, Privacy).
-iPad: the tool bar under the header lists every tool.
-Expenses: type "340 lunch" in Quick add and tap Add. Import reads the sample CSV, PDF and photo files in the attachment (PDF import needs iOS 18 or later).
+No account is needed: calculators work at once and data stays on the device. For sample data and Groups, sign in with the demo account in Sign-In Information: tap Sign in (top right), then the email form under "or sign in with email". Sign in with Apple is offered alongside Google (4.8).
+iPhone tabs: Home, Budget, Expenses, Goals, Tools. Tools lists Groups, Splits, Money calendar, Subscriptions, Bill locker, Settings and Profile. iPad: the tool bar under the header.
+Expenses: type "340 lunch" in Quick add and tap Add. Import reads the attached CSV, PDF and photo samples (PDF needs iOS 18+).
 
-FINATRIX AI (OPTIONAL, SIGNED-IN, 5.1.2(i))
-Sparkle button in the header on iPhone, "Open FinatriX AI" at the bottom right on iPad. Before anything is sent it asks permission, naming OpenRouter and the model it routes to. Declining leaves every calculator usable; permission can be withdrawn in Settings. No name, email or account ID is sent. Answers stay private to the user.
+GROUPS AND SHARED CONTENT (1.2)
+Signed-in adults (18+ is confirmed) can create a group and invite people with a private code that expires in 7 days. Only members see its names and expense entries. There is no public feed, search or direct messaging. The admin can remove members and reset the code, anyone can leave, and concerns go to finatrix.hub@gmail.com or finatrix.co/support. No money moves between users.
 
-NATIVE FEATURES (4.2, 2.5.2)
-Opt-in local reminders, haptics, on-device text recognition for statement photos (camera only after Take Photo; photos never uploaded), Sign in with Apple, offline use. All code is bundled in the app; nothing is downloaded or run remotely.
+VOICE, SIRI, ON-DEVICE AI, FINATRIX AI (5.1.2(i))
+FinatriX AI is optional and signed-in: sparkle button in the iPhone header, "Open FinatriX AI" at bottom right on iPad. It asks consent first, naming OpenRouter and the model; declining leaves calculators usable and consent can be withdrawn in Settings. No name, email or account ID is sent. Tap the mic to talk: microphone and speech permission are asked then, Apple's recogniser makes the text and no audio is sent to us. Every change shows a confirm card. "Talk to FinatriX" in Siri or Shortcuts opens the app. With Apple Intelligence, short tasks can be answered on the device.
+
+OTHER NATIVE FEATURES (4.2, 2.5.2)
+Widgets and the watch app show a safe-to-spend figure (the lock screen hides it until enabled); the watch can add an expense. Share a statement or bill to FinatriX and review it before saving. On-device text recognition; bill photos stay on the device. Optional Face ID app lock, local reminders, haptics, offline use. All code is bundled.
 
 EXTERNAL SERVICES (5.1.1, 5.1.2)
-- Supabase: our backend (sign-in, cloud sync, server functions), only when signed in, plus anonymous analytics.
-- OpenRouter (Google, Anthropic or OpenAI models): the AI assistant, only after consent, via our server.
-- First-party anonymous analytics: no ads, no third-party SDKs, no tracking; can be switched off in Settings.
-- No data providers: rates and tax figures are dated reference data bundled in the app, with sources (Settings > Reference data).
+Supabase (sign-in, sync, groups, server functions). OpenRouter AI models, only after consent. ExchangeRate-API currency rates, fetched through our server with no user data. First-party anonymous analytics, switchable off in Settings; no ads, third-party SDKs or tracking. Tax and reference figures are dated data bundled in the app.
 
 ACCOUNT DELETION (5.1.1(v))
-Signed in: account button (top right) > Profile > Delete account, then type the account's email (or DELETE for a Hide My Email address). Immediate and irreversible; it also revokes Sign in with Apple. If you delete the demo account, please tell us so we can recreate it.
+Account button (top right) > Profile > Delete account, then type the account email (or DELETE for Hide My Email). Immediate; it removes the person's details (past group entries show "Former member") and revokes Sign in with Apple. If you delete the demo account, please tell us.
 
-REGIONS
-Features are identical everywhere; only reference content (currency, tax rules, published rates) differs by pack, set from the device language and time zone and changeable in Settings.
-
-REGULATION AND CONTENT (3.2.1(viii), 5.1.1(ix), 1.2)
-FinatriX is not a bank, broker, lender or adviser and provides no financial service: it links no accounts, collects no bank credentials, executes no transactions and manages no money. Estimates come from the user's own input under stated assumptions, with a disclaimer in the app and listing. No content is shared between users.
+REGIONS AND REGULATION (3.2.1(viii), 5.1.1(ix))
+Features are the same everywhere; only reference content differs by pack. FinatriX is not a bank, broker, lender or adviser: no linked accounts, bank credentials or transactions. Estimates come from the user's own input, with a disclaimer.
 
 CONTACT
-Please reply in App Store Connect if anything blocks the review; we respond promptly.
+Please reply in App Store Connect if anything blocks the review.
 ```
 
 **Demo account:** a throwaway one exists and its address and password are in
@@ -258,10 +243,25 @@ API types, and Capacitor 8's key-value store is file-based rather than
 
 ### Required-reason APIs
 
-One, declared in `ios/App/App/PrivacyInfo.xcprivacy`:
-`NSPrivacyAccessedAPICategoryFileTimestamp`, reason **C617.1** — Capacitor's
-URL-scheme handler reads attributes of the web bundle inside the app's own
-container when serving a Range request. Nothing read that way leaves the device.
+Two, declared in `ios/App/App/PrivacyInfo.xcprivacy`:
+
+- `NSPrivacyAccessedAPICategoryFileTimestamp`, reason **C617.1** — Capacitor's
+  URL-scheme handler reads attributes of the web bundle inside the app's own
+  container when serving a Range request.
+- `NSPrivacyAccessedAPICategoryUserDefaults`, reasons **CA92.1** and
+  **1C8F.1** — FinatriX's own watch inbox and the App Group snapshot shared with
+  the widget and watch. The widget, watch app and watch widget declare the same
+  in `ios/App/ExtensionPrivacy/PrivacyInfo.xcprivacy`.
+
+Nothing read that way leaves the device.
+
+### What 1.2.0 adds to the answers
+
+No new data type. Group names, entries and balances are shown to the other
+members and fall under Name, Other Financial Info and Other User Content,
+already declared as linked. Bill-locker photos stay on the device. Voice audio
+goes to Apple's speech recogniser and never to FinatriX, so Audio Data stays
+"not collected"; the account owner confirms this before submitting.
 
 ## 9. Encryption and export compliance
 
@@ -304,13 +304,23 @@ Six, matching the Play listing so the two stores tell one story:
 
 | Field | Value |
 |---|---|
-| Version | `1.1.0` (`MARKETING_VERSION`) |
+| Version | `1.2.0` (`MARKETING_VERSION`) |
 | Build | increments every upload (`CURRENT_PROJECT_VERSION`) |
 | Copyright | `2026 FinatriX` |
 | Contact email | `finatrix.hub@gmail.com` |
 | Release | Manually release this version |
 
-"What's New in This Version" for 1.1.0:
+"What's New in This Version" for 1.2.0:
+
+```
+Travel mode: spend in another currency and see it in your own, with dated exchange rates.
+Groups and splits: budget together, share costs and track money lent.
+Subscription and bill reminders, a money calendar and a monthly money story.
+A bill and warranty locker, Share to FinatriX, home-screen and lock-screen widgets, and an Apple Watch app.
+Talk to FinatriX AI by voice. Hide every amount with one switch.
+```
+
+"What's New in This Version" for 1.1.0 (kept for the record):
 
 ```
 New: an optional app lock. Switch it on in Settings and FinatriX asks for Face ID or your passcode when it opens. Also new: when you import a statement, you can now correct an amount in the review before the transaction is added.

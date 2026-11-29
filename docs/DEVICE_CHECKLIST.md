@@ -49,13 +49,11 @@ Use a **throwaway test account** for anything that writes to the cloud (groups, 
 
 ## Android release prep (do not submit until you decide)
 
-**Version.** The Android build reads `-PfxVersionCode` and `-PfxVersionName`; nothing is committed. The last published build recorded here is 1.0.1 (code 10, 30 Oct 2026). **Read the highest code in Play Console first** (Test and release → App bundle explorer): codes never repeat, even for drafts. Then build with a code above it and a new name:
+**Version.** The Android build reads `-PfxVersionCode` and `-PfxVersionName`; nothing is committed. Production is **1.1.0 (code 11)**, published 29 Nov 2026, and 11 was the highest code in Play Console that day. Check the App bundle explorer again before building: codes never repeat, even for drafts. Build 1.2.0 with:
 
 ```bash
-npm run build && npx cap sync android && cd android && ./gradlew bundleRelease -PfxVersionCode=<next> -PfxVersionName=1.1.0
+scripts/android-build.sh release 12 1.2.0
 ```
-
-Recommended name: **1.1.0** (new features, the `v1.1.0` tag is already used for the web). `scripts/android-build.sh` finds JDK 21. The AAB is over 10 MB, so upload it by hand once on one track, then use "Add from library" for others.
 
 **Permissions added since the last published build (check the Play Console against these):**
 
@@ -76,7 +74,7 @@ Also in the Data safety form: bill-locker photos stay on the device (not collect
 
 **Owner steps (agents do not submit to Play):**
 
-1. Confirm the highest code in Play Console, build the AAB with the next code.
+1. Confirm the highest code in Play Console, build the AAB with the next code (12 as of 29 Nov 2026).
 2. Upload to the **Internal testing** track first. Test items 15 to 18 above on a real phone.
 3. Update **Data safety** for the microphone row, then submit the app content declarations if Play asks.
 4. Promote to Production with a staged rollout (20 percent, then 100 percent). Managed publishing is on, so press **Publish changes** after approval.
