@@ -106,12 +106,17 @@ describe('parity with the Android intent filter', () => {
    * opens a link its sibling ignores.
    */
   const manifest = read('android/app/src/main/AndroidManifest.xml');
+  // The verified App Links filter only: other filters have paths of their own
+  // that are not web addresses (the watch listener's `wear://` items).
+  const appLinks = [...manifest.matchAll(/<intent-filter android:autoVerify="true">[\s\S]*?<\/intent-filter>/g)]
+    .map((m) => m[0]).join('\n');
   const attr = (name: string) =>
-    [...manifest.matchAll(new RegExp(`android:${name}="([^"]+)"`, 'g'))].map((m) => m[1]);
+    [...appLinks.matchAll(new RegExp(`android:${name}="([^"]+)"`, 'g'))].map((m) => m[1]);
 
   const claimed = IOS_LINK_COMPONENTS.filter((c) => !c.exclude).map((c) => String(c['/']));
 
   it('claims every pathPrefix the Android app does', () => {
+    expect(attr('pathPrefix')).toContain('/tools');
     for (const prefix of attr('pathPrefix')) {
       // Android's `pathPrefix="/tools"` matches /tools and /tools/... ; Apple's
       // `*` does not match an empty remainder, hence the explicit pair.
