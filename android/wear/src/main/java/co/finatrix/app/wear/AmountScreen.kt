@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,8 +26,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
@@ -36,8 +39,8 @@ private val KEYS = listOf("123", "456", "789", ".0$DELETE")
 /**
  * The keypad. It fills the round screen without scrolling, so an amount is
  * never typed half out of view: the amount on top is the button that goes on to
- * the categories, and each key's touch area is its whole cell (about 46 x 36 dp
- * on the smallest watch, more on larger ones).
+ * the categories, and each key's touch area is its whole cell (about 41-47 x
+ * 33 dp on the smallest watch, more on larger ones).
  */
 @Composable
 fun AmountScreen(
@@ -57,14 +60,14 @@ fun AmountScreen(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val side = maxHeight
             Column(
-                Modifier.fillMaxSize().padding(top = side * 0.04f, bottom = side * 0.05f),
+                Modifier.fillMaxSize().padding(top = side * 0.05f, bottom = side * 0.05f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 val colors = MaterialTheme.colorScheme
                 Box(
                     Modifier
-                        .fillMaxWidth(0.64f)
+                        .fillMaxWidth(0.62f)
                         .height(side * 0.19f)
                         .clip(CircleShape)
                         .background(if (ready) colors.primary else colors.surfaceContainerLow)
@@ -72,22 +75,28 @@ fun AmountScreen(
                         .semantics { contentDescription = spoken },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        if (ready) "$amount  ›" else amount,
-                        style = if (amount.length > 9) {
-                            MaterialTheme.typography.titleSmall
-                        } else {
-                            MaterialTheme.typography.titleLarge
-                        },
-                        color = if (ready) colors.onPrimary else colors.onSurfaceVariant,
+                    val style = MaterialTheme.typography.titleLarge
+                    // Shrinks to fit: money is never printed cut off, however
+                    // long the amount or large the user's text size.
+                    BasicText(
+                        if (ready) "$amount ›" else amount,
+                        style = style.copy(
+                            color = if (ready) colors.onPrimary else colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        ),
                         maxLines = 1,
-                        overflow = TextOverflow.Visible,
-                        modifier = Modifier.clearAndSetSemantics {},
+                        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp)
+                            .clearAndSetSemantics {},
                     )
                 }
-                Column(Modifier.fillMaxWidth(0.74f).weight(1f)) {
+                Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     for (row in KEYS) {
-                        Row(Modifier.fillMaxWidth().weight(1f)) {
+                        // The bottom row sits where the round screen narrows.
+                        val width = if (row == KEYS.last()) 0.64f else 0.74f
+                        Row(Modifier.fillMaxWidth(width).weight(1f)) {
                             for (key in row) {
                                 Key(key, Modifier.weight(1f).fillMaxHeight()) {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)

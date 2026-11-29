@@ -13,7 +13,7 @@ rules.
 | iPhone side: `WatchBridge`, `FxWatch` plugin | Done, compiles in the app target |
 | watchOS app + complication | Done, **compiles** for the watch simulator; never run on a watch or a watchOS simulator (this Mac has no watchOS runtime) |
 | Android side: `watch/` in the phone app (`FxWatch` plugin, bridge, listener) | Done, in the debug build; unit tests |
-| Wear OS app, tile and complication (`android/wear/`) | Done, debug and R8 release builds, unit tests; **never run on a watch or a Wear emulator** (this Mac has no Wear system image) |
+| Wear OS app, tile and complication (`android/wear/`) | Done, debug and R8 release builds, unit tests; screens checked in the Compose preview renderer; **never run on a watch or a Wear emulator** (this Mac has no Wear system image) |
 | Signing, App Group on the watch ids, Play Wear OS track, store listings | Owner follow-ups, below |
 
 ## The rules (same as the widget)
@@ -165,9 +165,9 @@ Choices specific to Wear OS (each can be reversed):
 3. **A short-text complication never cuts an amount.** Over seven characters it
    prints "Open"; the long-text slot and the tile print it in full.
 4. **The keypad fills the screen without scrolling.** The amount on top is the
-   button that goes on to categories. A key's touch area is about 46 × 36 dp on
-   the smallest watch: above WCAG 2.2 AA's 24 px, below the 48 dp Android asks
-   for. Every other button is full width. Voice ("Say amount") is on the home
+   button that goes on to categories. A key's touch area is about 41–47 × 33 dp
+   on the smallest watch: above WCAG 2.2 AA's 24 px, below the 48 dp Android
+   asks for. Every other button is full width. Voice ("Say amount") is on the home
    screen and fills the keypad for correction.
 5. **Version codes:** the watch is `1000000 + build number`
    (`-PfxWearBuild`), the phone keeps its small numbers, so they never collide.
