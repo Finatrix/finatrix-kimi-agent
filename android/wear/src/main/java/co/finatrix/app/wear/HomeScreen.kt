@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
@@ -87,8 +89,12 @@ fun HomeScreen(
     ScreenScaffold(scrollState = list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding) {
             item {
-                // The figure's spoken sentence says this already.
-                Line(stringResource(R.string.safe_today), Modifier.clearAndSetSemantics {})
+                // The figure's spoken sentence says this already. Inset because the
+                // round screen is narrow up here: large text wraps instead of clipping.
+                Line(
+                    stringResource(R.string.safe_today),
+                    Modifier.padding(horizontal = 12.dp).clearAndSetSemantics {},
+                )
             }
             item {
                 Text(

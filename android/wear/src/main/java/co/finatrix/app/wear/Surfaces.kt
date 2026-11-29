@@ -10,9 +10,12 @@ import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUp
 
 /** Asks the system to redraw the tile and any watch face carrying the complication. */
 fun refreshSurfaces(context: Context) {
-    TileService.getUpdater(context).requestUpdate(SafeSpendTileService::class.java)
+    // The tile update binds to a system service, which Android refuses (and
+    // crashes the app) on the context a broadcast receiver is handed.
+    val app = context.applicationContext
+    TileService.getUpdater(app).requestUpdate(SafeSpendTileService::class.java)
     ComplicationDataSourceUpdateRequester
-        .create(context, ComponentName(context, SafeSpendComplicationService::class.java))
+        .create(app, ComponentName(app, SafeSpendComplicationService::class.java))
         .requestUpdateAll()
 }
 

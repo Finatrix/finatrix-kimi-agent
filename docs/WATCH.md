@@ -13,7 +13,7 @@ rules.
 | iPhone side: `WatchBridge`, `FxWatch` plugin | Done, compiles in the app target |
 | watchOS app + complication | Done, **compiles** for the watch simulator; never run on a watch or a watchOS simulator (this Mac has no watchOS runtime) |
 | Android side: `watch/` in the phone app (`FxWatch` plugin, bridge, listener) | Done, in the debug build; unit tests |
-| Wear OS app, tile and complication (`android/wear/`) | Done, debug and R8 release builds, unit tests; screens checked in the Compose preview renderer; **never run on a watch or a Wear emulator** (this Mac has no Wear system image) |
+| Wear OS app, tile and complication (`android/wear/`) | Done, debug and R8 release builds, unit tests; run on a Wear OS 6 emulator (29 Nov, results below); **never paired with a phone, never on a real watch** |
 | Signing, App Group on the watch ids, Play Wear OS track, store listings | Owner follow-ups, below |
 
 ## The rules (same as the widget)
@@ -159,9 +159,10 @@ Choices specific to Wear OS (each can be reversed):
 1. **The tile follows the lock-screen rule**, like the complication and like the
    Apple Watch Smart Stack: it stays on screen for anyone nearby to read.
 2. **`targetSdk 35`, not 36.** From 36, Wear OS 6 keeps an app visible on the
-   dimmed always-on screen as it is, amount included; at 35 the system blurs it.
-   35 is Play's requirement for Wear OS (31 Aug 2026 rules). Raising it means
-   first masking the amount in ambient mode.
+   dimmed always-on screen as it is, amount included; at 35 the system blurs it
+   (seen on the emulator; large digits can still roughly be made out up close, so
+   masking in ambient mode would be stricter). 35 is Play's requirement for Wear
+   OS (31 Aug 2026 rules). Raising it means first masking the amount there.
 3. **A short-text complication never cuts an amount.** Over seven characters it
    prints "Open"; the long-text slot and the tile print it in full.
 4. **The keypad fills the screen without scrolling.** The amount on top is the
@@ -217,6 +218,32 @@ The iPhone app (`-scheme App`) embeds the watch app and builds as before.
    being added to a face, a quick add reaching the phone, and the same entry
    delivered twice. Also with the phone off: add on the watch, turn the phone
    back on, open the app, see one entry.
+## Emulator test, 29 Nov 2026
+
+A small round Wear OS 6 watch (`fx_wear`) and an Android 16 phone with Play
+(`fx_play`), guest user, made-up records.
+
+| Checked | Result |
+| --- | --- |
+| Phone: app starts with `FxWatch`; the watch switch in Settings → Widget | Works |
+| Phone: document under each setting | Switch on/off carried; Hide amounts sends no amounts |
+| Phone: watch entries placed in the inbox by hand | Two valid ones saved once, an invalid one dropped, both acknowledged; delivered again, nothing added |
+| Watch: home, hidden, first run, keypad, categories, save, waiting count, queue after restart | Works; the entry is written to the watch's Data Layer |
+| Watch: update and deletion of `/fx/context`, written on the watch by a temporary debug probe | Listener stores it, clears the acknowledged entry, redraws face and tile; deletion forgets the figures |
+| Watch: tile (mask, amount, hidden, next day, Add) and short-text complication (picker, mask, amount, hidden, too long, tap) | Works |
+| Watch: system text input to keypad, crown scrolling, 1.3 font scale, dimmed screen | Works |
+
+Found and fixed: the app crashed on every clock or time-zone change (a receiver's
+context cannot update a tile), and the home title was cut off at large text.
+
+**Pairing was not possible:** the phone reports `MISSING_COMPANION_APP`. The
+Wear OS companion app comes from the Play Store, which needs a Google sign-in. So
+nothing has crossed from one device to the other, and the phone's
+`WatchListenerService` and `sweep` have never run.
+
+Not covered: speech recognition, TalkBack, the long-text complication on a face,
+larger watches on a device, signed release builds.
+
 ## Owner follow-ups for Wear OS
 
 ### Test (before any release)
@@ -225,12 +252,9 @@ The iPhone app (`-scheme App`) embeds the watch app and builds as before.
    with it. Build both on the same Mac (same debug key), install
    `app-debug.apk` on the phone and `wear-debug.apk` on the watch
    (Developer options → Wireless debugging, then `adb -s <watch> install -r …`).
-2. **Or emulators.** Neither image is installed; download only if you want this:
-   `system-images;android-36;android-wear-signed;arm64-v8a` (about 1.14 GB
-   download) and, because pairing needs a phone with Play,
-   `system-images;android-36;google_apis_playstore;arm64-v8a` (about 1.89 GB).
-   Create both AVDs and use Android Studio → Device Manager → Pair wearable.
-   Two emulators on a 16 GB Mac: close everything else.
+2. **Or emulators.** `fx_wear` and `fx_play` exist on this Mac. Sign in to a
+   Google account on `fx_play`, install the Wear OS companion app from Play, then
+   Android Studio → Device Manager → Pair wearable. Run only those two (16 GB).
 3. Check, in order:
    - First run: the watch says "Open FinatriX on your phone once"; open the
      phone app on its Expenses or Settings page; the figure and Add appear.
