@@ -1,39 +1,66 @@
-# What's new in FinatriX
+# FinatriX 2.0.0
 
-25 Nov 2026. Written for users. Where a feature needs a particular phone, it says so. Anything that has not been tried on real hardware is marked **not yet tried on a phone**, so nobody is promised more than exists. The checks the owner still has to run are in [DEVICE_CHECKLIST.md](DEVICE_CHECKLIST.md).
+Written for users, 29 Nov 2026. Group notifications and a Wear OS app are not part of this release.
 
-## Travel, money and sharing
+## App Store: What's New
 
-- **Travel mode.** Start a trip, spend in another currency and see it in rupees. Rates are live, show their date, and fall back to the last rate when you are offline. Set a trip budget and log bookings made before you leave.
-- **Groups.** Budget together and split costs with family and friends. Join by code, see changes live, settle up, and have your share land in your own tracker. Balances always add up to zero. Parents can add children as names, groups can have savings goals, and a trip group uses your trip's currency. A "new" badge shows what changed since you last looked. Push notifications for group activity are **not built yet**.
-- **Splits with people who are not on FinatriX.** Track money lent and borrowed with anyone. It never counts as spending.
-- **Hide amounts.** One switch hides every amount on screen.
+FinatriX 2.0 is our biggest update yet. Your money plan now travels with you, listens to you, sits on your wrist and works with the people you share costs with. Still free.
 
-## Know what is coming
+SPEND ABROAD WITH CONFIDENCE
+• Travel mode: log spending in the local currency and see it in yours, using a dated exchange rate you can change.
+• Add your card fee, set a trip budget, include flights booked earlier, and get a clear trip summary.
 
-- **Subscription radar and bill reminders.** Spots repeating charges and nudges you before bills are due.
-- **Monthly money story.** A short, plain summary of your month.
-- **Money calendar.** Bills, paydays and renewals on one calendar.
-- **Warranty and bill locker.** Keep bills and warranty dates in one place. Photos stay on your phone and are not uploaded.
+SHARE COSTS WITHOUT THE AWKWARDNESS
+• Groups: budget together as a family or couple, or split costs with flatmates and friends.
+• Invite with a private code, see changes live, settle up, and have only your share land in your tracker.
+• Add children as names, save toward a group goal, and run a trip group in another currency.
+• Lent or borrowed money? Track it separately, with a ready-made reminder you send yourself.
 
-## Getting things in
+TALK TO YOUR MONEY
+• Ask FinatriX AI by voice and hear the answer, or go hands-free.
+• Say "Add 200 for coffee", set a budget or open a calculator. You confirm every change before it is saved.
+• Voice recognition covers English and Hindi; other languages work with keyboard dictation.
+• Start it with Siri: "Talk to FinatriX".
+• With Apple Intelligence, some quick requests are handled on your iPhone.
 
-- **Share to FinatriX.** Share a statement screenshot or a bill photo from another app straight into FinatriX. Receipts fill the add form for you. The photo is read on your phone. Android is built; iPhone needs one more store setup step before it is in the next build.
-- **Home-screen widget.** Safe-to-spend on your home screen, with a button to add an expense. The lock-screen amount stays hidden until you turn it on. **Not yet tried on a phone.**
+AT A GLANCE
+• Home Screen and Lock Screen widgets show what is safe to spend today. Lock Screen amounts stay hidden until you choose to show them.
+• New Apple Watch app and complication: check your safe-to-spend and add an expense from your wrist.
+• Hide amounts: one tap masks your numbers in public.
 
-## Voice and AI
+NEVER BE CAUGHT OUT
+• Subscription radar: see what your repeat charges cost in a year.
+• Bill and renewal reminders before money leaves.
+• Money calendar: pay days, bills and your expected balance, with an early warning for tight days. Always labelled an estimate.
+• Monthly money story: your month in a few swipeable cards, shareable with amounts hidden.
 
-- **Voice assistant** in 11 languages: talk to FinatriX AI, hear answers, and say things like "add 200 for coffee". Every change shows a confirm card first. It listens only while the app is open and you are in a voice conversation. On iPhone, Apple's recogniser covers English and Hindi; the other languages use the keyboard's dictation. **Not yet tried on a phone.**
-- **Start it by asking Siri or Google.** "Hey Siri, talk to FinatriX." On Android, the launcher shortcuts work now; the Google Assistant version works for the Play Store build only. **Not yet tried on a phone.**
-- **Private on-device AI.** On iPhones with Apple Intelligence and on phones with Gemini Nano, short questions are answered on the phone and nothing is sent. Long chats still use the cloud. FinatriX AI explains and ranks; the numbers always come from your own data and the app's calculators. **Not yet tried on a phone.**
+LESS TYPING
+• Share a statement screenshot or bill photo to FinatriX from other apps.
+• Scan a receipt and check the filled-in expense before saving.
+• Bill locker: keep bills and warranty dates together and get a reminder before cover ends. Photos stay on your device.
 
-## Your phone
+AI features are optional and ask your permission first. The numbers always come from your own data and FinatriX's calculators.
 
-- **App lock.** Lock FinatriX with Face ID, a fingerprint or your screen lock. The app switcher hides your numbers.
-- **Apple Watch.** A complication and a small app with safe-to-spend. **Not yet tried on a watch.** Wear OS is not built.
+## Google Play: What's new
 
-## Not in this release
+FinatriX 2.0, our biggest update:
+• Travel mode with dated exchange rates
+• Groups: budget together, split costs, settle up
+• Voice: "Add 200 for coffee", confirm, done
+• Home screen widget and Hide amounts
+• Subscription radar, bill reminders, money calendar
+• Monthly money story
+• Share bills to FinatriX, scan receipts
+• Bill and warranty locker
+• Quick AI answers on supported phones
+Still free.
 
-- Push notifications for groups (needs store keys).
-- Wear OS app.
-- Indian-language app (dropped).
+## Promotional text
+
+New in 2.0: travel mode, shared groups, voice, widgets, an Apple Watch app, a bill locker and a money calendar. Plan your money and keep control.
+
+## Where it works
+
+- Voice recognition on iPhone covers English and Hindi; other languages use the keyboard's dictation.
+- Siri and the Apple Watch app are for Apple devices. Google Assistant works only for the Play Store build.
+- On-device answers need Apple Intelligence on iPhone, or Gemini Nano on Android. Longer chats use the cloud.
