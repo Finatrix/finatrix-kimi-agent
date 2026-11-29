@@ -8,6 +8,13 @@
  * account and a current best buy is frequently larger than the gap between any
  * two categories here.
  *
+ * Two figures were re-read from NS&I on 29 November 2026; the rest are mid 2026:
+ *
+ * - Premium Bonds 4.35%: annual prize fund rate, variable, from the September
+ *   2026 draw. https://www.nsandi.com/products/premium-bonds
+ * - Direct Saver 4.00%: gross/AER, variable.
+ *   https://www.nsandi.com/products/direct-saver
+ *
  * The Personal Savings Allowance is modelled properly rather than as a flat
  * figure: £1,000 of savings interest is tax-free at the basic rate, £500 at the
  * higher rate and nothing at the additional rate. That taper is exactly why a
@@ -61,6 +68,7 @@ export const GB_MARKET: MarketPack = {
     'ONS Annual Survey of Hours and Earnings (median gross pay by age)',
     'ONS Household Total Wealth statistics',
     'Published best-buy rates for savings, ISAs and fixed-rate bonds; NS&I prize rate',
+    'Checked 29 November 2026: Premium Bonds prize fund rate and Direct Saver rate (NS&I); other figures are as of June 2026',
   ],
   icon: 'bank',
 
@@ -80,8 +88,8 @@ export const GB_MARKET: MarketPack = {
       { n: '90-day notice account', rate: 4.35, tax: 'savings', liquid: false, risk: 'None', ic: 'clock', d: 'Higher rate in exchange for three months of notice before you can withdraw. FSCS protected.', minM: 3 },
       { n: '1-year fixed-rate bond', rate: 4.3, tax: 'savings', liquid: false, risk: 'None', ic: 'lock', d: 'Rate locked for twelve months, FSCS protected. Most providers do not permit early withdrawal at all — not merely at a penalty.', minM: 12 },
       { n: 'Short gilt fund', rate: 4.25, tax: 'savings', liquid: true, risk: 'Low', ic: 'bills', d: 'UK government bonds under five years. No credit risk, small price moves when rates shift. Gilts are exempt from capital gains tax.', minM: 3 },
-      { n: 'Premium Bonds', rate: 3.6, tax: 'taxFree', liquid: true, risk: 'None', ic: 'award', d: 'NS&I, backed by HM Treasury, prizes free of tax. The rate shown is the published annual prize fund rate — an average. With a small holding the most likely outcome is winning less than it.', minM: 0 },
-      { n: 'NS&I Direct Saver', rate: 3.75, tax: 'savings', liquid: true, risk: 'None', ic: 'layers', d: '100% Treasury backed with no FSCS cap at all, which matters once a balance passes the deposit limit. Rarely a best buy on rate alone.', minM: 0 },
+      { n: 'Premium Bonds', rate: 4.35, tax: 'taxFree', liquid: true, risk: 'None', ic: 'award', d: 'NS&I, backed by HM Treasury, prizes free of tax. The rate shown is the published annual prize fund rate — an average. With a small holding the most likely outcome is winning less than it.', minM: 0 },
+      { n: 'NS&I Direct Saver', rate: 4.0, tax: 'savings', liquid: true, risk: 'None', ic: 'layers', d: '100% Treasury backed with no FSCS cap at all, which matters once a balance passes the deposit limit. Rarely a best buy on rate alone.', minM: 0 },
     ],
     rateLabel: 'Income tax band',
     rateOptions: [
