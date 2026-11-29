@@ -7,6 +7,12 @@
  * in mid 2026. Dirham rates track US dollar rates closely because the AED is
  * pegged, so this pack moves when the Fed moves.
  *
+ * One figure was re-read on 29 November 2026; the rest are June 2026:
+ *
+ * - US T-bill via broker 4.27%: US Treasury, Daily Treasury Bill Rates, 13-week
+ *   coupon equivalent, 27 November 2026. A broker's charges come out of it.
+ *   https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_bill_rates&field_tdr_date_value=2026
+ *
  * TAX. The UAE levies no personal income tax on salary, savings interest or
  * investment gains for residents, so every instrument here is `taxFree` and the
  * marginal-rate control has one honest setting. That is not a modelling
@@ -38,6 +44,7 @@ export const AE_MARKET: MarketPack = {
     'Published UAE retail bank deposit and savings rates',
     'Recruiter salary guides for the UAE market (median base pay by experience)',
     'Expatriate cost-of-living surveys across the seven emirates',
+    'Checked 29 November 2026: US T-bill yield (US Treasury, 27 November 2026); other figures are as of June 2026',
   ],
   icon: 'bank',
 
@@ -54,7 +61,7 @@ export const AE_MARKET: MarketPack = {
       { n: 'Sukuk fund', rate: 4.3, tax: 'taxFree', liquid: true, risk: 'Low', ic: 'shield', d: 'Shariah-compliant fixed income. Returns come from asset rentals and profit-sharing rather than interest, and track conventional bonds closely.', minM: 3 },
       { n: 'Wakala deposit', rate: 4.25, tax: 'taxFree', liquid: false, risk: 'None*', ic: 'lock', d: 'Islamic bank term deposit — your money is invested on your behalf for an agreed expected profit rate. Early exit reduces the profit paid.', minM: 3 },
       { n: 'Fixed deposit (1 yr)', rate: 4.2, tax: 'taxFree', liquid: false, risk: 'None*', ic: 'lock', d: 'Rate locked for the term at a UAE bank. Breaking early typically costs 1% or the difference to the shorter-term rate.', minM: 6 },
-      { n: 'US T-bill via broker', rate: 4.1, tax: 'taxFree', liquid: false, risk: 'None', ic: 'bills', d: 'US Treasury backed, bought through an international broker. The AED is pegged to the dollar, so currency risk is minimal in practice — but the peg is a policy, not a law.', minM: 3 },
+      { n: 'US T-bill via broker', rate: 4.27, tax: 'taxFree', liquid: false, risk: 'None', ic: 'bills', d: 'US Treasury backed, bought through an international broker. The AED is pegged to the dollar, so currency risk is minimal in practice — but the peg is a policy, not a law.', minM: 3 },
       { n: 'Call / notice deposit', rate: 3.6, tax: 'taxFree', liquid: true, risk: 'None*', ic: 'clock', d: 'Withdraw at short notice while earning more than a current account. The usual home for an emergency fund here.', minM: 0 },
       { n: 'Savings account', rate: 2.5, tax: 'taxFree', liquid: true, risk: 'None*', ic: 'bank', d: 'Instant access at your existing bank. Rates vary enormously between banks and by balance tier — check yours before assuming this number.', minM: 0 },
     ],
