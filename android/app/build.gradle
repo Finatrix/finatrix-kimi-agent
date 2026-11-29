@@ -51,6 +51,10 @@ android {
             }
         }
     }
+    sourceSets {
+        // The names shared with the Wear OS app (wear/, WatchPaths.java).
+        main.java.srcDirs += '../shared/java'
+    }
     buildTypes {
         release {
             // R8: strips unused Java/Kotlin and resources. Capacitor and its
@@ -85,6 +89,8 @@ dependencies {
     // Gemini Nano through ML Kit's GenAI Prompt API (OnDeviceAiPlugin.java).
     // Needs API 26; the plugin checks the version, so the app still runs on 24.
     implementation "com.google.mlkit:genai-prompt:1.0.0-beta5"
+    // The Wearable Data Layer, for the Wear OS app (watch/WatchBridge.java).
+    implementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

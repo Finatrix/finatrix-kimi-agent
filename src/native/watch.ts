@@ -2,14 +2,13 @@ import { registerPlugin } from '@capacitor/core';
 import type { WatchContext } from '../tools/lib/watchData';
 
 /**
- * The web side of the in-repo `FxWatch` plugin (iOS only so far):
+ * The web side of the in-repo `FxWatch` plugin, the same three calls on both:
  *   ios/App/App/FxWatchPlugin.swift, backed by ios/App/App/WatchBridge.swift
+ *   android/app/src/main/java/co/finatrix/app/watch/ (WatchPlugin, WatchBridge)
  *
- * The phone side of WatchConnectivity has to be active before the web layer
- * loads (a watch can wake the app in the background), so the native side keeps
- * expenses from the watch in its own inbox until this layer takes them in and
- * acknowledges them. Wear OS will get the same three calls (docs/WATCH.md).
- * Loaded only inside the apps.
+ * A watch can wake the app when the web layer is not running, so the native
+ * side keeps expenses from the watch in its own inbox until this layer takes
+ * them in and acknowledges them (docs/WATCH.md). Loaded only inside the apps.
  */
 interface FxWatchPlugin {
   /** Hand the watch its context (a JSON string of `WatchContext`). */

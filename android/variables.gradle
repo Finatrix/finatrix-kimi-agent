@@ -14,4 +14,15 @@ ext {
     androidxJunitVersion = '1.3.0'
     androidxEspressoCoreVersion = '3.7.0'
     cordovaAndroidVersion = '14.0.1'
+    // Must equal the Kotlin Gradle plugin in build.gradle.
+    kotlin_version = '2.0.21'
+    // Wear OS (wear/), plus the Data Layer library the phone app shares with it.
+    playServicesWearableVersion = '20.0.1'
+    wearComposeVersion = '1.6.2'
+    wearTilesVersion = '1.6.2'
+    wearProtoLayoutVersion = '1.4.2'
+    wearComplicationsVersion = '1.3.0'
+    androidxWearInputVersion = '1.2.0'
+    androidxConcurrentVersion = '1.3.0'
+    gsonVersion = '2.13.1'
 }

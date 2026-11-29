@@ -27,11 +27,15 @@ describe('Settings → Widget', () => {
     expect(localStorage.getItem(WIDGET_LOCK_AMOUNTS_KEY)).toBe('0');
   });
 
-  it('on Android, explains how to add it and has no Lock Screen switch', () => {
+  it('on Android, explains how to add it and offers the watch face switch, off until turned on', () => {
     platform.value = 'android';
     render(<WidgetCard />);
-    expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.getByText(/tap Widgets, and choose FinatriX/)).toBeInTheDocument();
+    expect(screen.queryByText(/Lock Screen/)).toBeNull();
+    const toggle = screen.getByRole('checkbox', { name: 'Show the amount on your watch face' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(localStorage.getItem(WIDGET_LOCK_AMOUNTS_KEY)).toBe('1');
   });
 
   it('shows nothing in a browser', () => {

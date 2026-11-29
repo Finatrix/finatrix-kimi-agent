@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadExpenses, saveExpenses } from '../tools/lib/expense';
 import { loadAuditLog } from '../tools/lib/expenseAudit';
@@ -17,6 +19,13 @@ afterEach(() => localStorage.clear());
 describe('parseWatchExpense', () => {
   it('accepts a well-formed entry and rounds the amount to 2 places', () => {
     expect(parseWatchExpense(entry({ amount: 12.345 }), NOW)?.amount).toBe(12.35);
+  });
+
+  it('accepts the entry the Wear OS app writes', () => {
+    // The Wear unit test (LogicTest.kt) checks the watch produces exactly this file.
+    const file = resolve(__dirname, '../../android/wear/src/test/resources/watch-expense.json');
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    expect(parseWatchExpense(raw, NOW)).toEqual({ ...raw, at: '2026-03-15T09:00:00.000Z' });
   });
 
   it.each([

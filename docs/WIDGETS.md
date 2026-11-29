@@ -72,5 +72,7 @@ Nothing else in the URL is read.
 
 ## The watch
 
-The Apple Watch app (step 3.8) wraps this document unchanged inside its own
-`WatchContext` and follows the same rules. See [WATCH.md](WATCH.md).
+The watch apps (Apple Watch and Wear OS, step 3.8) wrap this document unchanged
+inside their own `WatchContext` and follow the same rules. On Android,
+`lockScreenAmounts` is set by "Show the amount on your watch face" and covers the
+Wear OS watch face and tile. See [WATCH.md](WATCH.md).

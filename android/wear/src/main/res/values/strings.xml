@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FinatriX</string>
+
+    <!-- App -->
+    <string name="safe_today">Safe to spend today</string>
+    <string name="add">Add</string>
+    <string name="say_amount">Say amount</string>
+    <string name="say_amount_prompt">Say the amount</string>
+    <string name="no_amount_heard">Couldn’t hear an amount</string>
+    <string name="voice_unavailable">Voice input isn’t available on this watch</string>
+    <string name="set_budget">Set a budget</string>
+    <string name="set_budget_detail">Add a monthly budget in FinatriX on your phone.</string>
+    <string name="connect_phone">Open FinatriX on your phone once to connect.</string>
+    <string name="refresh_phone">Open FinatriX on your phone to refresh.</string>
+    <string name="open_phone">Open phone</string>
+    <plurals name="waiting">
+        <item quantity="one">%d waiting to reach your phone</item>
+        <item quantity="other">%d waiting to reach your phone</item>
+    </plurals>
+    <string name="queue_full">Too many waiting</string>
+    <string name="queue_full_detail">Open FinatriX on your phone so these can be sent.</string>
+    <string name="ok">OK</string>
+
+    <!-- Keypad -->
+    <string name="key_point">Point</string>
+    <string name="key_delete">Delete</string>
+    <string name="amount_next">Amount %1$s. Choose a category</string>
+    <string name="amount_empty">No amount yet</string>
+
+    <!-- Screen reader sentences -->
+    <string name="safe_today_amount">Safe to spend today, %1$s</string>
+    <string name="safe_today_hidden">Safe to spend today, hidden</string>
+    <string name="spoken_no_budget">Set a budget in FinatriX on your phone</string>
+    <string name="spoken_open_phone">Open FinatriX on your phone</string>
+    <string name="add_expense">Add an expense</string>
+    <string name="open_app">Open FinatriX</string>
+
+    <!-- Tile and complication -->
+    <string name="long_title">Safe to spend</string>
+    <string name="short_title">Safe</string>
+    <string name="short_open">Open</string>
+    <string name="short_budget">Budget</string>
+    <string name="short_mask">••••</string>
+    <string name="preview_mask">₹ ••••</string>
+    <string name="tile_label">Safe to spend</string>
+    <string name="tile_description">Today’s safe-to-spend figure, with Add.</string>
+    <string name="complication_label">Safe to spend</string>
+</resources>

@@ -132,6 +132,23 @@
                 android:resource="@xml/widget_safe_spend_medium_info" />
         </receiver>
 
+        <!-- Expenses added on a Wear OS watch (watch/WatchListenerService.java,
+             docs/WATCH.md). Only Google Play services can bind (the base class
+             checks the caller), and only this app, signed with the same key,
+             can write the items. -->
+        <service
+            android:name=".watch.WatchListenerService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:pathPrefix="/fx/expense/" />
+            </intent-filter>
+        </service>
+
     </application>
 
     <!-- Permissions. The network, the app lock's prompt and the microphone for

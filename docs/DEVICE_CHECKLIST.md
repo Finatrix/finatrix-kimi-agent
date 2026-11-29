@@ -42,7 +42,8 @@ Use a **throwaway test account** for anything that writes to the cloud (groups, 
 ## Not built (do not test)
 
 - Push notifications for group activity (needs your FCM and APNs keys). The in-app "new" badge stands in.
-- Wear OS app (designed in docs/WATCH.md, not built).
+- Wear OS app in 2.0.0: it is built for the next release. Its own test list is
+  in [WATCH.md](WATCH.md) ("Owner follow-ups for Wear OS").
 - Indian-language app (dropped).
 
 ---

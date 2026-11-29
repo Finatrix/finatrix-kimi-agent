@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_CATS, type BudgetStore } from '../tools/lib/budget';
 import type { ExpenseItem } from '../tools/lib/expense';
@@ -71,5 +73,16 @@ describe('watch context', () => {
     expect(c.v).toBe(1);
     expect(c.updatedAt).toBe(NOW.toISOString());
     expect(ctx({ currency: 'AED' }).symbol).toBe('AED');
+  });
+
+  it('is the document the Wear OS app is tested against', () => {
+    // android/wear/src/test/.../LogicTest.kt parses this file, so a change to
+    // the shape here fails until the watch's reader has been looked at.
+    const file = resolve(__dirname, '../../android/wear/src/test/resources/watch-context.json');
+    const shared = JSON.parse(readFileSync(file, 'utf8')) as ReturnType<typeof ctx>;
+    // The two timestamps depend on the machine's time zone; everything else must match.
+    const now = ctx();
+    expect({ ...now, updatedAt: shared.updatedAt, widget: { ...now.widget, updatedAt: shared.widget.updatedAt } })
+      .toEqual(shared);
   });
 });
