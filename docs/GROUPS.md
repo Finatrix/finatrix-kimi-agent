@@ -134,7 +134,9 @@ Migration `20261125000200_group_goals_children.sql`, proved by `supabase/probes/
 
 ## New since you last looked (step 3.9)
 
-Until push is set up, the Groups list shows "3 new" on a group when other members added or changed expenses or payments after this phone last opened it (`fx_group_seen`, per device and account). Push delivery for group activity needs FCM and APNs keys and is owed (see PR 45).
+The Groups list shows "3 new" on a group when other members added or changed expenses or payments after this phone last opened it (`fx_group_seen`, per device and account).
+
+Push notifications for group activity are built and switched off until the owner adds Firebase and Apple keys: [PUSH.md](PUSH.md).
 
 ## Live updates
 

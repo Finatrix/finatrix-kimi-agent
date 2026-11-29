@@ -54,6 +54,13 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 
+	<!-- Group notifications (src/native/push.ts). False: the app never asks
+	     Apple for a push token and shows no notification switch. Set to true
+	     only together with the aps-environment entitlement and the Push
+	     Notifications capability on the App ID (docs/PUSH.md). -->
+	<key>FxPushEnabled</key>
+	<false/>
+
 	<!-- The OAuth return leg. Google refuses to render its sign-in page in an
 	     embedded WebView, so it opens in an SFSafariViewController, and this is
 	     what lets that hand the result back to the app:

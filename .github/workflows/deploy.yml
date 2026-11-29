@@ -291,6 +291,16 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      # group-push is called by pg_cron with the GROUP_PUSH_SECRET shared
+      # secret (constant-time compare, 32+ characters) and by the app, whose
+      # session it checks itself (auth.getUser). Without its secrets, the
+      # Firebase or Apple keys, migration 20261129000100_group_push.sql and
+      # supabase/push_schedule.sql, it reports "off" and sends nothing.
+      - name: Deploy group notifications (verifies both callers in-function)
+        run: npx --yes supabase@3.0.0 functions deploy group-push --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF" --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       # careers-billing-webhook MUST be --no-verify-jwt for the same structural
       # reason as analytics-collect: Stripe calls it server-to-server and cannot
       # present a Supabase JWT, so with the gateway check on, every payment
