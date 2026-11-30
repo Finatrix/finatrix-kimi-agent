@@ -3,17 +3,30 @@
  *
  * ON THE FIGURES
  * --------------
- * Yields are indicative averages for widely available retail accounts in mid
- * 2026. The best-buy tables move weekly and the gap between a legacy high-street
+ * Yields are indicative figures for widely available retail accounts, one
+ * provider per row. The best-buy tables move weekly and the gap between a legacy high-street
  * account and a current best buy is frequently larger than the gap between any
  * two categories here.
  *
- * Two figures were re-read from NS&I on 29 November 2026; the rest are mid 2026:
+ * Read from the publisher on 29 and 30 November 2026:
  *
- * - Premium Bonds 4.35%: annual prize fund rate, variable, as published that
- *   day. https://www.nsandi.com/products/premium-bonds
- * - Direct Saver 4.00%: gross/AER, variable, as published that day.
+ * - Premium Bonds 4.35%: NS&I annual prize fund rate, variable, as published.
+ *   https://www.nsandi.com/products/premium-bonds
+ * - Direct Saver 4.00%: NS&I gross/AER, variable, as published.
  *   https://www.nsandi.com/products/direct-saver
+ * - Easy access 4.30%, easy access cash ISA 4.30% and 1-year fixed bond 5.00%
+ *   (from £5,000): Charter Savings Bank AER; the page gives no effective date.
+ *   https://www.chartersavingsbank.co.uk/ataglance
+ * - Notice account 4.37%: OakNorth Notice Tracker, 95 days, AER, variable; the
+ *   page gives no effective date. Its fixed-issue 90 day account pays 3.15%
+ *   before a new-customer boost.
+ *   https://oaknorth.co.uk/personal-savings/notice-base-rate-tracker-accounts/
+ * - Money market fund 3.98%: Royal London Short Term Money Market Fund Y Acc,
+ *   one year return after fees to 31 August 2026.
+ *   https://www.rlam.com/srp/lit/7vRQeq/Factsheet_Royal-London-Short-Term-Money-Market-Fund-Y-Acc-GBP_31-08-2026.PDF
+ * - Short gilt fund 3.95%: iShares IGLS, 12 month trailing yield, 26 November
+ *   2026. Its average yield to maturity, before charges, was 4.66%.
+ *   https://www.ishares.com/uk/individual/en/products/251804/ishares-uk-gilts-05yr-ucits-etf
  *
  * The Personal Savings Allowance is modelled properly rather than as a flat
  * figure: £1,000 of savings interest is tax-free at the basic rate, £500 at the
@@ -67,8 +80,8 @@ export const GB_MARKET: MarketPack = {
   sources: [
     'ONS Annual Survey of Hours and Earnings (median gross pay by age)',
     'ONS Household Total Wealth statistics',
-    'Published best-buy rates for savings, ISAs and fixed-rate bonds; NS&I prize rate',
-    'Checked 29 November 2026: Premium Bonds prize fund rate and Direct Saver rate (NS&I); other figures are as of June 2026',
+    'Charter Savings Bank, OakNorth and NS&I published rates; Royal London (31 August 2026) and iShares (26 November 2026) fund figures',
+    'Instrument rates checked 29–30 November 2026; benchmarks and planning assumptions are as of June 2026',
   ],
   icon: 'bank',
 
@@ -82,12 +95,12 @@ export const GB_MARKET: MarketPack = {
       taxFree: { exempt: true },
     },
     options: [
-      { n: 'Cash ISA (easy access)', rate: 4.2, tax: 'taxFree', liquid: true, risk: 'None', ic: 'shield', d: 'Tax-free for life, and it never touches your Personal Savings Allowance. £20,000 a year across all ISAs. Covered by the FSCS deposit limit.', minM: 0 },
-      { n: 'Easy-access savings', rate: 4.1, tax: 'savings', liquid: true, risk: 'None', ic: 'bank', d: 'Instant access, covered by the FSCS deposit limit. Interest counts against your Personal Savings Allowance, so the effective rate depends on your tax band.', minM: 0 },
-      { n: 'Money market fund', rate: 4.45, tax: 'savings', liquid: true, risk: 'Very low', ic: 'invest-cat', d: 'Short-dated government and bank paper, settling in a day or two. Not FSCS protected as a deposit — it is an investment, not a bank account.', minM: 0 },
-      { n: '90-day notice account', rate: 4.35, tax: 'savings', liquid: false, risk: 'None', ic: 'clock', d: 'Higher rate in exchange for three months of notice before you can withdraw. FSCS protected.', minM: 3 },
-      { n: '1-year fixed-rate bond', rate: 4.3, tax: 'savings', liquid: false, risk: 'None', ic: 'lock', d: 'Rate locked for twelve months, FSCS protected. Most providers do not permit early withdrawal at all — not merely at a penalty.', minM: 12 },
-      { n: 'Short gilt fund', rate: 4.25, tax: 'savings', liquid: true, risk: 'Low', ic: 'bills', d: 'UK government bonds under five years. No credit risk, small price moves when rates shift. Gilts are exempt from capital gains tax.', minM: 3 },
+      { n: 'Cash ISA (easy access)', rate: 4.3, tax: 'taxFree', liquid: true, risk: 'None', ic: 'shield', d: 'Tax-free for life, and it never touches your Personal Savings Allowance. £20,000 a year across all ISAs. Covered by the FSCS deposit limit.', minM: 0 },
+      { n: 'Easy-access savings', rate: 4.3, tax: 'savings', liquid: true, risk: 'None', ic: 'bank', d: 'Instant access, covered by the FSCS deposit limit. Interest counts against your Personal Savings Allowance, so the effective rate depends on your tax band.', minM: 0 },
+      { n: 'Money market fund', rate: 3.98, tax: 'savings', liquid: true, risk: 'Very low', ic: 'invest-cat', d: 'Short-dated government and bank paper, settling in a day or two. Not FSCS protected as a deposit — it is an investment, not a bank account.', minM: 0 },
+      { n: '90-day notice account', rate: 4.37, tax: 'savings', liquid: false, risk: 'None', ic: 'clock', d: 'Higher rate in exchange for three months of notice before you can withdraw. FSCS protected. The rate shown is for a 95-day account that follows Bank Rate.', minM: 3 },
+      { n: '1-year fixed-rate bond', rate: 5.0, tax: 'savings', liquid: false, risk: 'None', ic: 'lock', d: 'Rate locked for twelve months, FSCS protected. The rate shown needs at least £5,000. Most providers do not permit early withdrawal at all — not merely at a penalty.', minM: 12 },
+      { n: 'Short gilt fund', rate: 3.95, tax: 'savings', liquid: true, risk: 'Low', ic: 'bills', d: 'UK government bonds under five years. No credit risk, small price moves when rates shift. Gilts are exempt from capital gains tax.', minM: 3 },
       { n: 'Premium Bonds', rate: 4.35, tax: 'taxFree', liquid: true, risk: 'None', ic: 'award', d: 'NS&I, backed by HM Treasury, prizes free of tax. The rate shown is the published annual prize fund rate — an average. With a small holding the most likely outcome is winning less than it.', minM: 0 },
       { n: 'NS&I Direct Saver', rate: 4.0, tax: 'savings', liquid: true, risk: 'None', ic: 'layers', d: '100% Treasury backed with no FSCS cap at all, which matters once a balance passes the deposit limit. Rarely a best buy on rate alone.', minM: 0 },
     ],
@@ -101,7 +114,7 @@ export const GB_MARKET: MarketPack = {
     defaultRate: 20,
     quickAmounts: [1000, 5000, 20000, 50000, 100000],
     taxNote: 'Returns are shown after income tax, with your Personal Savings Allowance applied — £1,000 at the basic rate, £500 at the higher rate, nothing at the additional rate.',
-    keepInMind: 'Rates shown are indicative averages and the best-buy tables move weekly — a legacy high-street account is often 3% behind the market. Use the ISA allowance before a taxable account: it never touches your Personal Savings Allowance and never has to be declared. FSCS protection applies per authorised firm, not per account, so two accounts at brands sharing a licence are covered once — the current limit and its conditions are shown below. And whatever you choose, keep 3–6 months of expenses in something instant-access.',
+    keepInMind: 'Rates shown are indicative and the best-buy tables move weekly — a legacy high-street account is often 3% behind the market. Use the ISA allowance before a taxable account: it never touches your Personal Savings Allowance and never has to be declared. FSCS protection applies per authorised firm, not per account, so two accounts at brands sharing a licence are covered once — the current limit and its conditions are shown below. And whatever you choose, keep 3–6 months of expenses in something instant-access.',
   },
 
   invest: {
