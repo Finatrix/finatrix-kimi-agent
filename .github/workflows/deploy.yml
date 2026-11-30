@@ -40,6 +40,9 @@ name: Deploy
 on:
   push:
     branches: [main]
+    # A change to Markdown files alone changes nothing that ships. To redeploy
+    # after one anyway, use "Run workflow".
+    paths-ignore: ['**/*.md']
   workflow_dispatch:
 
 # Least privilege: nothing here writes to the repository with GITHUB_TOKEN.
@@ -126,9 +129,9 @@ jobs:
       # A browser gate for THIS bundle, not a second run of the whole suite.
       #
       # CI runs the full Playwright suite (about 1,400 tests across Chromium,
-      # the Pixel 7 viewport and WebKit) on every pull request and again on
-      # every push to main. Running all of it here too took 22–44 minutes of
-      # every deploy, re-proving what the merged pull request had just proved.
+      # the Pixel 7 viewport and WebKit) on every pull request, and on main for
+      # any merge whose files have not already passed it. Running all of it here
+      # too took 22–44 minutes of every deploy, re-proving what CI had proved.
       # What CI cannot prove is the bundle built above: CI builds with no client
       # config, so the Supabase client and analytics are compiled out of
       # everything it drives. `test:e2e:release` boots this bundle on each kind
@@ -237,6 +240,11 @@ jobs:
           npm run verify:deploy
         env:
           FX_FUNCTIONS_ROOT: ${{ runner.temp }}/previous
+          # One read, no waiting. A textual difference is only ever a warning
+          # (a function with no deployed source still fails, on the first read),
+          # and the CLI's download rewrites blank lines, so every run was
+          # sleeping four minutes to print the same warning.
+          FX_DRIFT_RETRIES: '0'
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
