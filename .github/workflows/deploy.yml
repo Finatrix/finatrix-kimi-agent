@@ -120,6 +120,9 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_ANALYTICS_URL: ${{ secrets.VITE_ANALYTICS_URL }}
+          # Public Turnstile site key, a repository VARIABLE. Optional: unset
+          # builds without the bot check. See docs/TURNSTILE.md.
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
       # A browser gate for THIS bundle, not a second run of the whole suite.
       #
       # CI runs the full Playwright suite (about 1,400 tests across Chromium,
@@ -288,6 +291,16 @@ jobs:
       # 20261124000100_groups.sql, which must be applied first.
       - name: Deploy group join by room code (verifies the caller in-function)
         run: npx --yes supabase@3.0.0 functions deploy group-join --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF" --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      # group-push is called by pg_cron with the GROUP_PUSH_SECRET shared
+      # secret (constant-time compare, 32+ characters) and by the app, whose
+      # session it checks itself (auth.getUser). Without its secrets, the
+      # Firebase or Apple keys, migration 20261129000100_group_push.sql and
+      # supabase/push_schedule.sql, it reports "off" and sends nothing.
+      - name: Deploy group notifications (verifies both callers in-function)
+        run: npx --yes supabase@3.0.0 functions deploy group-push --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF" --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}

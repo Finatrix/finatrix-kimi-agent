@@ -18,7 +18,7 @@ if (keystorePropsFile.exists()) {
 /*
  * versionCode must strictly increase with every upload to Play; versionName is
  * what users see. Pass both at release time:
- *   ./gradlew bundleRelease -PfxVersionCode=2 -PfxVersionName=1.0.1
+ *   ./gradlew :app:bundleRelease -PfxVersionCode=2 -PfxVersionName=1.0.1
  */
 def fxVersionCode = (project.findProperty("fxVersionCode") ?: "1").toInteger()
 def fxVersionName = (project.findProperty("fxVersionName") ?: "1.0.0").toString()
@@ -50,6 +50,10 @@ android {
                 keyPassword keystoreProps["keyPassword"]
             }
         }
+    }
+    sourceSets {
+        // The names shared with the Wear OS app (wear/, WatchPaths.java).
+        main.java.srcDirs += '../shared/java'
     }
     buildTypes {
         release {
@@ -85,6 +89,8 @@ dependencies {
     // Gemini Nano through ML Kit's GenAI Prompt API (OnDeviceAiPlugin.java).
     // Needs API 26; the plugin checks the version, so the app still runs on 24.
     implementation "com.google.mlkit:genai-prompt:1.0.0-beta5"
+    // The Wearable Data Layer, for the Wear OS app (watch/WatchBridge.java).
+    implementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

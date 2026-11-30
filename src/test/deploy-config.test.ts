@@ -51,6 +51,22 @@ function textFilesUnder(dir: string): string[] {
   return out;
 }
 
+/** The `_headers` block for one path: its indented lines. */
+function headerBlock(path: string): string {
+  const lines = read('public/_headers').split('\n');
+  const start = lines.indexOf(path);
+  if (start === -1) return '';
+  const end = lines.findIndex((line, i) => i > start && !line.startsWith('  '));
+  return lines.slice(start + 1, end === -1 ? undefined : end).join('\n');
+}
+
+/** The app shell's CSP headers, one for each document path that serves it. */
+function appHeaderPolicies(): string[] {
+  return ['/', '/index.html']
+    .map((path) => /^\s*Content-Security-Policy: (.+)$/m.exec(headerBlock(path))?.[1])
+    .filter((policy): policy is string => Boolean(policy));
+}
+
 describe('deploy configuration', () => {
   // Covers both the original `fiantrix` typo and every domain the finatrix.co
   // migration retired. A single stale reference in any of these files is enough
@@ -210,14 +226,18 @@ describe('deploy configuration', () => {
   it('pins the CSP directives that exist to deny rather than to permit', () => {
     const policies = [
       /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(read('index.html'))?.[1] ?? '',
-      ...[...read('public/_headers').matchAll(/^\s*Content-Security-Policy: (.+)$/gm)].map((m) => m[1]),
+      ...appHeaderPolicies(),
     ];
     expect(policies).toHaveLength(3);
     for (const policy of policies) {
-      // Workers are same-origin scripts; nothing is framed; there is no media.
+      // Workers are same-origin scripts; only our own bot-check page is framed
+      // (by name too, for the apps); there is no media.
       expect(policy).toContain("worker-src 'self'");
       expect(policy).toContain("manifest-src 'self'");
-      expect(policy).toContain("frame-src 'none'");
+      expect(policy).toContain("frame-src 'self' https://finatrix.co;");
+      // Cloudflare's script and challenge are allowed on the frame's own page
+      // only, never in the document that holds the signed-in session.
+      expect(policy).not.toContain('challenges.cloudflare.com');
       expect(policy).toContain("media-src 'none'");
       // The three that were already load-bearing, restated so a rewrite of the
       // policy string cannot drop one while adding the four above.
@@ -320,7 +340,7 @@ describe('deploy configuration', () => {
     expect(metaPolicy).toBeTruthy();
 
     const headers = read('public/_headers');
-    const headerPolicies = [...headers.matchAll(/^\s*Content-Security-Policy: (.+)$/gm)].map((m) => m[1]);
+    const headerPolicies = appHeaderPolicies();
     // One header per document path ("/" and "/index.html"; the SPA Worker
     // copies /index.html's headers onto every client-route navigation).
     expect(headerPolicies).toHaveLength(2);
@@ -333,6 +353,30 @@ describe('deploy configuration', () => {
     // self-hosted OCR worker (workers read CSP from their own response).
     const starBlock = headers.split(/^\/(?:\S*)$/m)[1] ?? '';
     expect(starBlock).not.toContain('Content-Security-Policy');
+  });
+
+  // The frame page is the one document allowed to run Cloudflare's script, and
+  // the one the apps must be able to embed.
+  it('gives the bot-check frame its own policy, embeddable by the site and the apps only', () => {
+    const block = headerBlock('/turnstile-frame');
+    expect(block).toContain('! X-Frame-Options');
+    expect(block).toContain("script-src 'self' https://challenges.cloudflare.com;");
+    expect(block).toContain('frame-src https://challenges.cloudflare.com;');
+    expect(block).toContain("frame-ancestors 'self' https://localhost capacitor://localhost");
+    expect(block).not.toContain('unsafe-eval');
+    // The page that hands out tokens names the same parents.
+    expect(read('public/turnstile-frame.js'))
+      .toContain("var PARENTS = [window.location.origin, 'https://localhost', 'capacitor://localhost'];");
+    // No other path may allow it.
+    const elsewhere = read('public/_headers').replace(block, '')
+      .split('\n').filter((line) => !line.startsWith('#')).join('\n');
+    expect(elsewhere).not.toContain('challenges.cloudflare.com');
+  });
+
+  it('serves the bot-check frame as itself, never as the app shell', () => {
+    expect(read('worker/index.ts')).toContain("url.pathname !== '/turnstile-frame'");
+    // The service worker stores every 200 navigation as the offline shell.
+    expect(read('public/sw.js')).toContain("if (url.pathname.startsWith('/turnstile-frame')) return;");
   });
 
   /**
@@ -360,7 +404,7 @@ describe('deploy configuration', () => {
 
     const policies = [
       /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1] ?? '',
-      ...[...read('public/_headers').matchAll(/^\s*Content-Security-Policy: (.+)$/gm)].map((m) => m[1]),
+      ...appHeaderPolicies(),
     ];
     expect(policies).toHaveLength(3);
     for (const policy of policies) {

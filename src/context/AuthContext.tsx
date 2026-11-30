@@ -193,12 +193,23 @@ interface AuthContextValue {
    * changing a password they were unable to recall.
    */
   recovery: boolean;
+  /**
+   * `captchaToken`, here and on the three other email operations below, is the
+   * Turnstile result from `CaptchaCheck`. It is optional on purpose: GoTrue
+   * ignores it while captcha protection is off, and once it is on, GoTrue — not
+   * this client — is what refuses a request that has none.
+   */
   signUp: (
     email: string,
     password: string,
-    name: string
+    name: string,
+    captchaToken?: string
   ) => Promise<{ error: string | null; needsConfirmation: boolean }>;
-  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  signIn: (
+    email: string,
+    password: string,
+    captchaToken?: string
+  ) => Promise<{ error: string | null }>;
   /**
    * `next` is the in-app path to land on after the provider hands the browser
    * back. Callers pass a path they have already validated as same-site (see
@@ -215,8 +226,8 @@ interface AuthContextValue {
     next?: string
   ) => Promise<{ error: string | null; closed?: boolean }>;
   signOut: () => Promise<void>;
-  resendVerification: (email: string) => Promise<{ error: string | null }>;
-  resetPassword: (email: string) => Promise<{ error: string | null }>;
+  resendVerification: (email: string, captchaToken?: string) => Promise<{ error: string | null }>;
+  resetPassword: (email: string, captchaToken?: string) => Promise<{ error: string | null }>;
   /** Set a new password for the signed-in (or recovering) user. */
   updatePassword: (password: string) => Promise<{ error: string | null }>;
 }
@@ -275,6 +286,13 @@ function authErrorMessage(
   // rejected credential.
   if (e.status === 429 || /rate.?limit/i.test(code) || /rate limit/i.test(msg)) {
     return 'Too many attempts in a short time. Please wait a minute and try again.';
+  }
+
+  // GoTrue's captcha refusal ("captcha protection: request disallowed (…)"), and
+  // its 500 when it cannot reach the verifier. Both are matched ahead of the
+  // server-fault branches, which would blame the email.
+  if (code === 'captcha_failed' || /captcha/i.test(msg)) {
+    return 'The security check did not finish. Wait for it to complete, then try again.';
   }
 
   // The most common real sign-in failure that is NOT a wrong password: the
@@ -496,7 +514,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [ensureClient]);
 
-  const signUp: AuthContextValue['signUp'] = async (email, password, name) => {
+  const signUp: AuthContextValue['signUp'] = async (email, password, name, captchaToken) => {
     if (!isSupabaseConfigured)
       return { error: 'Backend not configured yet.', needsConfirmation: false };
     try {
@@ -507,6 +525,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         options: {
           data: { full_name: name },
           emailRedirectTo: `${publicLinkOrigin()}/login`,
+          captchaToken,
         },
       });
       if (error)
@@ -526,11 +545,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signIn: AuthContextValue['signIn'] = async (email, password) => {
+  const signIn: AuthContextValue['signIn'] = async (email, password, captchaToken) => {
     if (!isSupabaseConfigured) return { error: 'Backend not configured yet.' };
     try {
       const supabase = await ensureClient();
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+        options: { captchaToken },
+      });
       return { error: error ? authErrorMessage(error, 'Could not sign in. Please try again.') : null };
     } catch {
       return { error: 'Could not sign in. Check your connection and try again.' };
@@ -623,11 +646,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
   };
 
-  const resendVerification: AuthContextValue['resendVerification'] = async (email) => {
+  const resendVerification: AuthContextValue['resendVerification'] = async (email, captchaToken) => {
     if (!isSupabaseConfigured) return { error: 'Backend not configured yet.' };
     try {
       const supabase = await ensureClient();
-      const { error } = await supabase.auth.resend({ type: 'signup', email });
+      const { error } = await supabase.auth.resend({ type: 'signup', email, options: { captchaToken } });
       return {
         error: error
           ? authErrorMessage(error, 'Could not resend the email. Please try again.', 'send-email')
@@ -638,7 +661,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const resetPassword: AuthContextValue['resetPassword'] = async (email) => {
+  const resetPassword: AuthContextValue['resetPassword'] = async (email, captchaToken) => {
     if (!isSupabaseConfigured) return { error: 'Backend not configured yet.' };
     try {
       const supabase = await ensureClient();
@@ -650,6 +673,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // worked perfectly and the flow was a dead end, which is indistinguishable
         // from "password reset is broken" to everyone who tried it.
         redirectTo: `${publicLinkOrigin()}${RESET_PASSWORD_PATH}`,
+        captchaToken,
       });
       return {
         error: error

@@ -386,6 +386,10 @@ self.addEventListener('fetch', (event) => {
   // keep today's for tomorrow, so the app's once-a-day rate check would always
   // be a day behind. The page keeps its own copy for offline use (fxLive.ts).
   if (url.pathname.startsWith('/api/')) return;
+  // The bot-check frame (and its script) is a document of its own. As a
+  // navigation it would otherwise be stored AS the app shell above, and offline
+  // visitors would be handed an empty security check in place of the app.
+  if (url.pathname.startsWith('/turnstile-frame')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(navigationHandler(event, request));

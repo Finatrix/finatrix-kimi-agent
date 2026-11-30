@@ -13,6 +13,7 @@ import { CreateGroupSheet, type CreatedGroup } from '../ui/groups/CreateGroupShe
 import { JoinSheet } from '../ui/groups/JoinSheet';
 import { InviteSheet } from '../ui/groups/InviteSheet';
 import { GroupDetail } from '../ui/groups/GroupDetail';
+import { PushCard } from '../ui/groups/PushCard';
 import '../ui/groups/groups.css';
 
 function accountName(meta: Record<string, unknown> | undefined): string {
@@ -168,6 +169,8 @@ export default function GroupsPage() {
               ))}
             </ul>
           )}
+
+          {user && <PushCard key={user.id} uid={user.id} />}
 
           <section className="card" style={{ marginBottom: 14 }} aria-labelledby="grp-private-h">
             <h2 id="grp-private-h" style={{ fontSize: 14, fontWeight: 700, margin: '0 0 4px' }}>What a group shares</h2>

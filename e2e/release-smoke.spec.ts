@@ -39,6 +39,11 @@ const PAGES = [
 for (const path of PAGES) {
   test(`${path} boots clean`, async ({ page }) => {
     const { errors, failed } = watch(page);
+    // The deploy build may carry the bot check's site key, which Cloudflare
+    // refuses on this preview host and logs as an error. The check itself is
+    // Cloudflare's; what this gate owns is that the page around it boots.
+    await page.route(/\/turnstile-frame\?/, (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Security check</title>' }));
 
     const response = await page.goto(path, { waitUntil: 'networkidle' });
     expect(response?.status(), `${path} HTTP status`).toBeLessThan(400);

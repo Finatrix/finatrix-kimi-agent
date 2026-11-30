@@ -23,6 +23,7 @@ class ViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(FxWidgetPlugin())
         bridge?.registerPluginInstance(FxWatchPlugin())
         bridge?.registerPluginInstance(FxOnDeviceAiPlugin())
+        bridge?.registerPluginInstance(FxPushPlugin())
     }
 
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {

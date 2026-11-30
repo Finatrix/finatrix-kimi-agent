@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { isNativeApp } from './platform';
+import PushSync from './PushSync';
 
 /**
  * Starts the Android app's native bridge (./bridge.ts) from inside the router,
- * so BACK and deep links can navigate client-side. Renders nothing, and in a
- * browser does nothing at all — the bridge chunk is never even requested.
+ * so BACK and deep links can navigate client-side. Renders nothing visible, and
+ * in a browser does nothing at all — the bridge chunk is never even requested.
  */
 export default function NativeShell() {
   const navigate = useNavigate();
@@ -37,13 +38,20 @@ export default function NativeShell() {
       if (cancelled) return;
       stopShares = listenForShares((to) => navigateRef.current(to));
     }).catch(() => {});
+    // A tapped group notification opens its group (build step 3.9).
+    let stopPushTaps: (() => void) | undefined;
+    void import('./push').then(({ listenForPushTaps }) => {
+      if (cancelled) return;
+      stopPushTaps = listenForPushTaps((to) => navigateRef.current(to));
+    }).catch(() => {});
     return () => {
       cancelled = true;
       dispose?.();
       stopReminderTaps?.();
       stopShares?.();
+      stopPushTaps?.();
     };
   }, []);
 
-  return null;
+  return isNativeApp() ? <PushSync /> : null;
 }

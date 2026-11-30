@@ -75,7 +75,7 @@ export default function About() {
           </Card>
           <Card title="Private by default" eyebrow="03">
             Signed out, your figures never leave your browser. Signed in, they are isolated to your
-            account at the database level. No fingerprinting, no cross-session tracking.
+            account at the database level. No fingerprinting for tracking, no cross-session tracking.
           </Card>
           <Card title="Honest about limits" eyebrow="04">
             Where a tool cannot know something, it says so. Where a projection is illustrative, it
