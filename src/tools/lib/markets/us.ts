@@ -3,11 +3,33 @@
  *
  * ON THE FIGURES
  * --------------
- * Yields are indicative averages for widely available retail products in mid
- * 2026 and are labelled as such wherever they render. They are a starting point
- * for a comparison, not a quote: the spread between the best and the median
+ * Yields are indicative figures for widely available retail products, one
+ * provider per row, and are dated wherever they render. They are a starting
+ * point for a comparison, not a quote: the spread between the best and the median
  * high-yield savings account is routinely wider than the gap between two of the
  * categories below.
+ *
+ * Read from the publisher on 29 and 30 November 2026:
+ *
+ * - 3-month T-bill 4.27%: US Treasury, Daily Treasury Bill Rates, 13-week coupon
+ *   equivalent, 27 November 2026.
+ *   https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_bill_rates&field_tdr_date_value=2026
+ * - Government 3.71%, Treasury 3.71% and tax-exempt retail 3.03% money market
+ *   funds: SEC, Money Market Fund Statistics, Table 4.3, asset-weighted seven day
+ *   net yield, September 2026.
+ *   https://www.sec.gov/data-research/data-visualizations/money-market-fund-statistics/money-market-funds-yields
+ * - Savings 3.20% (as of 24 November 2026), 6-month CD 4.00% and 1-year CD 4.50%
+ *   (as of 29 November 2026): Ally Bank APYs.
+ *   https://www.ally.com/bank/online-savings-account/
+ *   https://www.ally.com/bank/cd-rates/
+ *   Early withdrawal: https://www.ally.com/bank/high-yield-cd/
+ * - Short-term Treasury ETF 3.90%: iShares SHV, 30 day SEC yield, 25 November
+ *   2026. https://www.ishares.com/us/products/239466/ishares-short-treasury-bond-etf
+ * - Ultra-short bond fund 4.43%: iShares ICSH, 30 day SEC yield, 25 November
+ *   2026. https://www.ishares.com/us/products/258806/ishares-ultra-short-term-bond-etf
+ * - Brokerage cash 3.62%: Fidelity SPAXX, its default core position, seven day
+ *   yield, 27 November 2026. Brokers that sweep into a bank can pay far less.
+ *   https://fundresearch.fidelity.com/mutual-funds/summary/31617H102
  *
  * Only FEDERAL tax is modelled. Treasury bills and Treasury money market funds
  * are additionally exempt from state and local income tax, which is worth real
@@ -44,7 +66,8 @@ export const US_MARKET: MarketPack = {
   sources: [
     'Federal Reserve Survey of Consumer Finances (median net worth by age)',
     'US Census Bureau median personal earnings by age',
-    'Published retail rates for savings, CDs, Treasury bills and money market funds',
+    'Ally Bank, iShares and Fidelity published rates; US Treasury bill rates; SEC money market fund yields (September 2026)',
+    'Instrument rates checked 29–30 November 2026; benchmarks and planning assumptions are as of June 2026',
   ],
   icon: 'dollar',
 
@@ -58,16 +81,16 @@ export const US_MARKET: MarketPack = {
       muni: { exempt: true },
     },
     options: [
-      { n: 'High-yield savings', rate: 4.0, tax: 'taxable', liquid: true, risk: 'None', ic: 'bank', d: 'Covered by the FDIC limit, per depositor per ownership category. Online banks pay 4%+ while big-bank savings pays near zero — the gap is the whole decision.', minM: 0 },
-      { n: 'Government money market fund', rate: 4.15, tax: 'taxable', liquid: true, risk: 'Very low', ic: 'invest-cat', d: 'Settles same or next day. Holds Treasury and agency repo. Not FDIC insured, but has never broken the buck in this category.', minM: 0 },
-      { n: 'Treasury money market fund', rate: 4.1, tax: 'taxable', liquid: true, risk: 'Negligible', ic: 'shield', d: 'Direct Treasury holdings. Interest is exempt from state and local income tax — worth roughly another 0.3–0.5% if you file in a high-tax state.', minM: 0 },
-      { n: '3-month T-bill', rate: 4.1, tax: 'taxable', liquid: false, risk: 'None', ic: 'bills', d: 'Backed by the US Treasury. Buy at TreasuryDirect or through a broker. State-tax exempt. Sellable early on the secondary market at the going price.', minM: 3 },
-      { n: '6-month CD', rate: 4.05, tax: 'taxable', liquid: false, risk: 'None', ic: 'lock', d: 'FDIC insured within the limit. Rate locked for the term. Early withdrawal typically forfeits 3–6 months of interest.', minM: 6 },
-      { n: '1-year CD', rate: 4.0, tax: 'taxable', liquid: false, risk: 'None', ic: 'lock', d: 'FDIC insured within the limit. Best when you are confident about the date you need the money and rates are expected to fall.', minM: 12 },
-      { n: 'Municipal money market fund', rate: 2.8, tax: 'muni', liquid: true, risk: 'Very low', ic: 'award', d: 'Interest is exempt from federal income tax. The lower headline rate wins only in the 32% bracket and above — this tool does that comparison for you.', minM: 0 },
-      { n: 'Short-term Treasury ETF', rate: 4.2, tax: 'taxable', liquid: true, risk: 'Low', ic: 'trending', d: '0–1 year Treasuries in an ETF wrapper. Trades like a stock, settles T+1. Tiny price moves as rates shift.', minM: 3 },
-      { n: 'Ultra-short bond fund', rate: 4.5, tax: 'taxable', liquid: true, risk: 'Low', ic: 'zap', d: 'Investment-grade corporate and asset-backed paper under a year. Higher yield than Treasuries, with credit risk that shows up exactly when you least want it.', minM: 3 },
-      { n: 'Brokerage cash sweep', rate: 3.7, tax: 'taxable', liquid: true, risk: 'None', ic: 'layers', d: 'Whatever your broker pays on uninvested cash. Zero effort and instantly available — and usually 0.3–2% below a money market fund you could buy in the same account.', minM: 0 },
+      { n: 'High-yield savings', rate: 3.2, tax: 'taxable', liquid: true, risk: 'None', ic: 'bank', d: 'Covered by the FDIC limit, per depositor per ownership category. Ally, an online bank, pays 3.20% while big-bank savings pays near zero — the gap is the whole decision.', minM: 0 },
+      { n: 'Government money market fund', rate: 3.71, tax: 'taxable', liquid: true, risk: 'Very low', ic: 'invest-cat', d: 'Settles same or next day. Holds Treasury and agency repo. Not FDIC insured, but has never broken the buck in this category.', minM: 0 },
+      { n: 'Treasury money market fund', rate: 3.71, tax: 'taxable', liquid: true, risk: 'Negligible', ic: 'shield', d: 'Direct Treasury holdings. Interest is exempt from state and local income tax — worth roughly another 0.3–0.5% if you file in a high-tax state.', minM: 0 },
+      { n: '3-month T-bill', rate: 4.27, tax: 'taxable', liquid: false, risk: 'None', ic: 'bills', d: 'Backed by the US Treasury. Buy at TreasuryDirect or through a broker. State-tax exempt. Sellable early on the secondary market at the going price.', minM: 3 },
+      { n: '6-month CD', rate: 4.0, tax: 'taxable', liquid: false, risk: 'None', ic: 'lock', d: 'FDIC insured within the limit. Rate locked for the term. Early withdrawal forfeits interest: 60 days’ worth at Ally.', minM: 6 },
+      { n: '1-year CD', rate: 4.5, tax: 'taxable', liquid: false, risk: 'None', ic: 'lock', d: 'FDIC insured within the limit. Best when you are confident about the date you need the money and rates are expected to fall.', minM: 12 },
+      { n: 'Municipal money market fund', rate: 3.03, tax: 'muni', liquid: true, risk: 'Very low', ic: 'award', d: 'Interest is exempt from federal income tax. The headline rate is usually lower, so whether it comes out ahead depends on your bracket — this tool does that comparison for you.', minM: 0 },
+      { n: 'Short-term Treasury ETF', rate: 3.9, tax: 'taxable', liquid: true, risk: 'Low', ic: 'trending', d: '0–1 year Treasuries in an ETF wrapper. Trades like a stock, settles T+1. Tiny price moves as rates shift.', minM: 3 },
+      { n: 'Ultra-short bond fund', rate: 4.43, tax: 'taxable', liquid: true, risk: 'Low', ic: 'zap', d: 'Investment-grade corporate and asset-backed paper under a year. Higher yield than Treasuries, with credit risk that shows up exactly when you least want it.', minM: 3 },
+      { n: 'Brokerage cash sweep', rate: 3.62, tax: 'taxable', liquid: true, risk: 'None', ic: 'layers', d: 'Whatever your broker pays on uninvested cash. Zero effort and instantly available — The rate shown is Fidelity’s government money market fund; other brokers can pay much less, so check yours.', minM: 0 },
     ],
     rateLabel: 'Federal marginal tax rate',
     rateOptions: [
@@ -83,7 +106,7 @@ export const US_MARKET: MarketPack = {
     defaultRate: 22,
     quickAmounts: [1000, 5000, 25000, 50000, 100000],
     taxNote: 'Returns are shown after federal income tax at your marginal rate. State and local tax is not modelled — Treasury and municipal options are better than they look here if you file in a high-tax state.',
-    keepInMind: 'Rates shown are indicative averages — the spread between the best high-yield savings account and the median one is usually wider than the gap between two categories here, so shop the rate itself. Only federal tax is modelled: Treasury bills and Treasury money market funds are also exempt from state and local income tax, which is worth real money in California or New York and nothing in Texas or Florida. CDs are quoted as APY and break early at a cost. And whatever you choose, keep 3–6 months of expenses somewhere you can reach the same day.',
+    keepInMind: 'Rates shown are indicative — the spread between the best high-yield savings account and the median one is usually wider than the gap between two categories here, so shop the rate itself. Only federal tax is modelled: Treasury bills and Treasury money market funds are also exempt from state and local income tax, which is worth real money in California or New York and nothing in Texas or Florida. CDs are quoted as APY and break early at a cost. And whatever you choose, keep 3–6 months of expenses somewhere you can reach the same day.',
   },
 
   invest: {
