@@ -28,10 +28,10 @@ export const IN_MARKET: MarketPack = {
   locale: 'en-IN',
   asOf: '2026-06',
   sources: [
-    'RBI and scheduled-bank published card rates',
-    'AMFI category averages for debt mutual funds',
+    'State Bank of India and Jana Small Finance Bank deposit rates; RBI 91-day T-bill auction of 25 November 2026',
+    'SBI Mutual Fund factsheet: one-year regular-plan returns to 30 October 2026',
     'Income Tax Act provisions current for AY 2026–27',
-    'Checked 29 November 2026: savings and 1-year FD rates (SBI card rates) and the 91-day T-bill yield (RBI auction of 25 November 2026); other figures are as of June 2026',
+    'Instrument rates checked 29–30 November 2026; tax rules, benchmarks and planning assumptions are as of June 2026',
   ],
   icon: 'bank',
 
@@ -50,7 +50,7 @@ export const IN_MARKET: MarketPack = {
     defaultRate: 20,
     quickAmounts: [25000, 100000, 500000, 1000000, 2500000],
     taxNote: 'Returns are shown after tax at your slab, with 80TTA and equity LTCG applied where they are due.',
-    keepInMind: 'Returns are indicative category averages — actual fund and FD rates vary, so compare before committing. Arbitrage funds enjoy equity taxation (20% STCG, 12.5% LTCG beyond the exemption), which beats slab tax for higher earners. Debt funds bought after April 2023 are taxed at your slab with no indexation. Banks deduct TDS on FD interest above ₹50,000 a year. And whatever you choose, keep 3–6 months of expenses in something liquid.',
+    keepInMind: 'Returns are indicative: each is one provider’s published figure, and fund figures are the past year’s return. Actual rates vary, so compare before committing. Arbitrage funds enjoy equity taxation (20% STCG, 12.5% LTCG beyond the exemption), which beats slab tax for higher earners. Debt funds bought after April 2023 are taxed at your slab with no indexation. Banks deduct TDS on FD interest above ₹50,000 a year. And whatever you choose, keep 3–6 months of expenses in something liquid.',
   },
 
   invest: {

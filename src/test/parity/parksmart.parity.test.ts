@@ -18,12 +18,46 @@ beforeAll(() => {
  * the archive exactly. `was` is checked against the archive.
  */
 const REBASELINED: Record<string, { was: Partial<ParkOption>; now: Partial<ParkOption> }> = {
-  'Savings account': { was: { rate: 3.5 }, now: { rate: 2.5 } },
+  'Savings account': {
+    was: { rate: 3.5, d: 'Instant access. First ₹10K interest tax-free under 80TTA (old regime). Small Finance Banks offer 6–7%.' },
+    now: { rate: 2.5, d: 'Instant access. First ₹10K interest tax-free under 80TTA (old regime). Jana Small Finance Bank pays 2.5–7%, rising with the balance.' },
+  },
+  'Liquid mutual fund': {
+    was: { rate: 7.0, d: 'Redeems next business day. Category avg 30-day annualised ~7%. Ideal 1 week – 3 months.' },
+    now: { rate: 6.35, d: 'Redeems next business day. SBI Liquid Fund returned 6.35% in the year to October 2026. Ideal 1 week – 3 months.' },
+  },
+  'Overnight fund': {
+    was: { rate: 6.2, d: '1-day maturity paper. Safest MF category. Slightly below liquid funds but zero duration risk.' },
+    now: { rate: 5.17, d: '1-day maturity paper. Safest MF category. Below liquid funds but zero duration risk.' },
+  },
   'Bank FD (1 yr)': {
     was: { rate: 7.0, d: 'SBI/HDFC: 6.5–7%. Small Finance Banks: 7.5–8%. DICGC insured to ₹5L. ~1% premature exit penalty.' },
-    now: { rate: 6.25, d: 'SBI: 6.25%. Small Finance Banks: 7.5–8%. DICGC insured to ₹5L. ~1% premature exit penalty.' },
+    now: { rate: 6.25, d: 'SBI: 6.25%. Jana Small Finance Bank: 7% for one year. DICGC insured to ₹5L. SBI’s early exit penalty is 0.5–1%.' },
   },
-  '91-day T-Bill': { was: { rate: 6.5 }, now: { rate: 5.88 } },
+  'Arbitrage fund': {
+    was: { rate: 7.1 },
+    now: { rate: 6.09 },
+  },
+  '91-day T-Bill': {
+    was: { rate: 6.5 },
+    now: { rate: 5.88 },
+  },
+  'Money market fund': {
+    was: { rate: 6.8, d: 'CDs, CPs, T-bills up to 1-year. Lower volatility than liquid, slightly higher yield.' },
+    now: { rate: 5.79, d: 'CDs, CPs, T-bills up to 1-year. Slightly longer paper than a liquid fund.' },
+  },
+  'Ultra short duration': {
+    was: { rate: 7.0 },
+    now: { rate: 6.06 },
+  },
+  'Short duration fund': {
+    was: { rate: 7.4, d: '1–3 year bond portfolio. Higher yield but sensitive to rate changes. Best for 6+ months.' },
+    now: { rate: 3.58, d: '1–3 year bond portfolio. Sensitive to rate changes: SBI’s fund returned 3.58% in the year to October 2026. Best for 6+ months.' },
+  },
+  'Sweep-in FD': {
+    was: { rate: 6.6 },
+    now: { rate: 6.25 },
+  },
 };
 
 const ARCHIVED_OPTS = evalOriginalConst(toolsHtml, 'PS_OPTS') as ParkOption[];
