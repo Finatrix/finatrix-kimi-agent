@@ -2,10 +2,10 @@
  * India — the market FinatriX was built for.
  *
  * Everything here is a re-export of the constants the tools already shipped
- * with. Nothing is recalculated, rephrased or re-rated: this file exists so that
- * India becomes *one of* the markets rather than the hard-coded assumption
- * underneath all of them, and the parity suites are what prove the values made
- * the trip unchanged.
+ * with. Nothing is recalculated here: this file exists so that India becomes
+ * *one of* the markets rather than the hard-coded assumption underneath all of
+ * them, and the parity suites are what prove the values made the trip. The only
+ * figures re-rated since are the dated ones listed beside `PS_OPTS`.
  *
  * The one genuine addition is provenance. `asOf` and `sources` were not part of
  * the original tables, and their absence was a real gap — a reader looking at
@@ -28,9 +28,10 @@ export const IN_MARKET: MarketPack = {
   locale: 'en-IN',
   asOf: '2026-06',
   sources: [
-    'RBI and scheduled-bank published card rates',
-    'AMFI category averages for debt mutual funds',
+    'State Bank of India and Jana Small Finance Bank deposit rates; RBI 91-day T-bill auction of 25 November 2026',
+    'SBI Mutual Fund factsheet: one-year regular-plan returns to 30 October 2026',
     'Income Tax Act provisions current for AY 2026–27',
+    'Instrument rates checked 29–30 November 2026; tax rules, benchmarks and planning assumptions are as of June 2026',
   ],
   icon: 'bank',
 
@@ -49,7 +50,7 @@ export const IN_MARKET: MarketPack = {
     defaultRate: 20,
     quickAmounts: [25000, 100000, 500000, 1000000, 2500000],
     taxNote: 'Returns are shown after tax at your slab, with 80TTA and equity LTCG applied where they are due.',
-    keepInMind: 'Returns are indicative category averages — actual fund and FD rates vary, so compare before committing. Arbitrage funds enjoy equity taxation (20% STCG, 12.5% LTCG beyond the exemption), which beats slab tax for higher earners. Debt funds bought after April 2023 are taxed at your slab with no indexation. Banks deduct TDS on FD interest above ₹50,000 a year. And whatever you choose, keep 3–6 months of expenses in something liquid.',
+    keepInMind: 'Returns are indicative: each is one provider’s published figure, and fund figures are the past year’s return. Actual rates vary, so compare before committing. Arbitrage funds enjoy equity taxation (20% STCG, 12.5% LTCG beyond the exemption), which beats slab tax for higher earners. Debt funds bought after April 2023 are taxed at your slab with no indexation. Banks deduct TDS on FD interest above ₹50,000 a year. And whatever you choose, keep 3–6 months of expenses in something liquid.',
   },
 
   invest: {

@@ -3,9 +3,39 @@
  *
  * ON THE FIGURES
  * --------------
- * Yields are indicative averages for retail products available to UAE residents
- * in mid 2026. Dirham rates track US dollar rates closely because the AED is
+ * Yields are indicative figures for retail products available to UAE residents,
+ * one provider per row. Dirham rates track US dollar rates closely because the AED is
  * pegged, so this pack moves when the Fed moves.
+ *
+ * Read from the publisher on 29 and 30 November 2026:
+ *
+ * - US T-bill via broker 4.27%: US Treasury, Daily Treasury Bill Rates, 13-week
+ *   coupon equivalent, 27 November 2026. A broker's charges come out of it.
+ *   https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_bill_rates&field_tdr_date_value=2026
+ * - Money market fund 3.97%: Emirates Islamic Money Market Fund, I share class
+ *   (USD), 12 month return after charges to 31 October 2026.
+ *   https://cdn.emiratesnbd.com/en/assets/File/am/uae/enbd_am_eimmf_factsheet.pdf
+ * - Wakala deposit 5.00%: Dubai Islamic Bank retail wakala, AED, 12 months,
+ *   expected profit rate from AED 25,000; no effective date given.
+ *   https://www.dib.ae/personal/deposits/retail-wakala-aed
+ * - Fixed deposit 2.85% (12 months) and call deposit 0.00%: Emirates NBD AED
+ *   rates; no effective date given. The deposit needs at least AED 10,000.
+ *   https://www.emiratesnbd.com/en/specialized-services/Rates-And-Charges/fixed-deposit-rates
+ *   https://www.emiratesnbd.com/-/media/enbd/files/others/fees-and-charges/term-deposits/kfs_term_deposits.pdf
+ * - Short-term bond fund 2.21%: iShares $ Short Duration Corp Bond UCITS ETF
+ *   (USD, distributing), one year NAV return to 31 October 2026. It holds 0-5
+ *   year investment grade company bonds, effective duration 2.16 years, and is
+ *   not a UAE provider's fund: residents buy it through a broker.
+ *   https://www.ishares.com/gls-download/literature/fact-sheet/sdig-ishares-short-duration-corp-bond-ucits-etf-fund-fact-sheet-en-gb.pdf
+ * - Savings account 0.20%: Emirates NBD Standard Savings Account, key facts
+ *   statement dated January 2026.
+ *   https://www.emiratesnbd.com/-/media/enbd/files/accounts/kfs_accounts_current_and_savings_accounts.pdf
+ *
+ * Still June 2026: the sukuk fund, at 4.3%. One year returns to 31 October 2026
+ * were -2.28% (Emirates Global Sukuk Fund), -0.41% (iShares $ Sukuk UCITS ETF)
+ * and 0.00% (iShares USD Sukuk Index Fund), and the short-duration sukuk fund
+ * read (Franklin Templeton, launched April 2026) has no one year figure. A nil
+ * or negative past return does not describe what the row is asked to estimate.
  *
  * TAX. The UAE levies no personal income tax on salary, savings interest or
  * investment gains for residents, so every instrument here is `taxFree` and the
@@ -35,9 +65,10 @@ export const AE_MARKET: MarketPack = {
   locale: 'en-AE',
   asOf: '2026-06',
   sources: [
-    'Published UAE retail bank deposit and savings rates',
+    'Emirates NBD and Dubai Islamic Bank published rates; Emirates Islamic Money Market Fund and iShares bond ETF (31 October 2026); US Treasury bill rates',
     'Recruiter salary guides for the UAE market (median base pay by experience)',
     'Expatriate cost-of-living surveys across the seven emirates',
+    'Instrument rates checked 29–30 November 2026 except the sukuk fund; it, benchmarks and planning assumptions are as of June 2026',
   ],
   icon: 'bank',
 
@@ -49,14 +80,14 @@ export const AE_MARKET: MarketPack = {
       taxFree: { exempt: true },
     },
     options: [
-      { n: 'Short-term bond fund', rate: 4.5, tax: 'taxFree', liquid: true, risk: 'Low', ic: 'trending', d: 'Investment-grade paper under three years, usually USD-denominated. Higher yield than a deposit, with credit and small duration risk.', minM: 3 },
-      { n: 'Money market fund', rate: 4.4, tax: 'taxFree', liquid: true, risk: 'Very low', ic: 'invest-cat', d: 'Short-dated bank and government paper, redeemable in a day or two. Held at a fund manager, not a bank — no deposit guarantee.', minM: 0 },
-      { n: 'Sukuk fund', rate: 4.3, tax: 'taxFree', liquid: true, risk: 'Low', ic: 'shield', d: 'Shariah-compliant fixed income. Returns come from asset rentals and profit-sharing rather than interest, and track conventional bonds closely.', minM: 3 },
-      { n: 'Wakala deposit', rate: 4.25, tax: 'taxFree', liquid: false, risk: 'None*', ic: 'lock', d: 'Islamic bank term deposit — your money is invested on your behalf for an agreed expected profit rate. Early exit reduces the profit paid.', minM: 3 },
-      { n: 'Fixed deposit (1 yr)', rate: 4.2, tax: 'taxFree', liquid: false, risk: 'None*', ic: 'lock', d: 'Rate locked for the term at a UAE bank. Breaking early typically costs 1% or the difference to the shorter-term rate.', minM: 6 },
-      { n: 'US T-bill via broker', rate: 4.1, tax: 'taxFree', liquid: false, risk: 'None', ic: 'bills', d: 'US Treasury backed, bought through an international broker. The AED is pegged to the dollar, so currency risk is minimal in practice — but the peg is a policy, not a law.', minM: 3 },
-      { n: 'Call / notice deposit', rate: 3.6, tax: 'taxFree', liquid: true, risk: 'None*', ic: 'clock', d: 'Withdraw at short notice while earning more than a current account. The usual home for an emergency fund here.', minM: 0 },
-      { n: 'Savings account', rate: 2.5, tax: 'taxFree', liquid: true, risk: 'None*', ic: 'bank', d: 'Instant access at your existing bank. Rates vary enormously between banks and by balance tier — check yours before assuming this number.', minM: 0 },
+      { n: 'Short-term bond fund', rate: 2.21, tax: 'taxFree', liquid: true, risk: 'Low', ic: 'trending', d: 'Short-dated investment-grade paper, usually USD-denominated, with credit and some duration risk. Shown: iShares’ 0–5 year US dollar company bond ETF, return over the year to October 2026.', minM: 3 },
+      { n: 'Money market fund', rate: 3.97, tax: 'taxFree', liquid: true, risk: 'Very low', ic: 'invest-cat', d: 'Short-dated bank and government paper, redeemable in a day or two. Held at a fund manager, not a bank — no deposit guarantee. Shown: Emirates Islamic Money Market Fund’s institutional share class, return over the year to October 2026.', minM: 0 },
+      { n: 'Sukuk fund', rate: 4.3, tax: 'taxFree', liquid: true, risk: 'Low', ic: 'shield', d: 'Shariah-compliant fixed income. Returns come from asset rentals and profit-sharing rather than interest, and track conventional bonds closely. The rate shown is a June 2026 estimate, not a past return: the sukuk funds checked returned nil or less in the year to October 2026.', minM: 3 },
+      { n: 'Wakala deposit', rate: 5.0, tax: 'taxFree', liquid: false, risk: 'None*', ic: 'lock', d: 'Islamic bank term deposit — your money is invested on your behalf for an agreed expected profit rate. The rate shown is Dubai Islamic Bank’s expected 12-month profit rate, and needs at least AED 25,000. Early exit reduces the profit paid.', minM: 3 },
+      { n: 'Fixed deposit (1 yr)', rate: 2.85, tax: 'taxFree', liquid: false, risk: 'None*', ic: 'lock', d: 'Rate locked for the term at a UAE bank. Breaking early typically costs 1% or the difference to the shorter-term rate. The rate shown is Emirates NBD’s 12-month rate, which needs at least AED 10,000.', minM: 6 },
+      { n: 'US T-bill via broker', rate: 4.27, tax: 'taxFree', liquid: false, risk: 'None', ic: 'bills', d: 'US Treasury backed, bought through an international broker. The AED is pegged to the dollar, so currency risk is minimal in practice — but the peg is a policy, not a law.', minM: 3 },
+      { n: 'Call / notice deposit', rate: 0.0, tax: 'taxFree', liquid: true, risk: 'None*', ic: 'clock', d: 'Withdraw at short notice. Emirates NBD pays nothing on call and 0.05% on 7–29 day deposits, so compare banks.', minM: 0 },
+      { n: 'Savings account', rate: 0.2, tax: 'taxFree', liquid: true, risk: 'None*', ic: 'bank', d: 'Instant access. Shown: Emirates NBD’s standard savings account. Rates vary enormously between banks and by balance tier — check yours before assuming this number.', minM: 0 },
     ],
     rateLabel: 'Personal income tax',
     rateOptions: [
