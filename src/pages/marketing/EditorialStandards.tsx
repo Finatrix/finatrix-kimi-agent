@@ -133,7 +133,7 @@ export default function EditorialStandards() {
         </div>
         <P className="mt-5">
           These are maintained by hand on the schedule above, not pulled live. A rate here is an
-          indicative average for comparing options against each other, and the provider&rsquo;s own
+          indicative figure for comparing options against each other, and the provider&rsquo;s own
           current rate is what you would actually receive — which is why every tool that uses one
           says so next to the result and links out.
         </P>

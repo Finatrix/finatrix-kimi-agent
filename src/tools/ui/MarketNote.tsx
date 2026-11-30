@@ -46,7 +46,7 @@ export function MarketNote({ market, className, tour }: {
       <div>
         {market.planningNote
           ? 'Published references and user-selected scenarios are shown separately.'
-          : 'Indicative averages, not quotes — check the current rate before you commit.'}{' '}
+          : 'Indicative figures, not quotes — check the current rate before you commit.'}{' '}
         Educational tool, not financial advice.
       </div>
       {market.planningNote && <p>{market.planningNote}</p>}

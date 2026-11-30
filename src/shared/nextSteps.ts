@@ -147,7 +147,7 @@ export const TOOL_OUTCOMES: Record<ToolId, ToolOutcome> = {
     actions: [
       'Check how much of this you might genuinely need at short notice before weighing anything that locks the money up.',
       'Read the post-tax column rather than the headline rate — the ranking changes with your tax rate, not with the advertised return.',
-      'Confirm the current rate with the provider. These are indicative averages carrying a review date, not quotes.',
+      'Confirm the current rate with the provider. These are indicative figures carrying a review date, not quotes.',
     ],
     next: [
       {
