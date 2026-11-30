@@ -66,12 +66,12 @@ export interface ParkOption {
 export const PS_OPTS: ParkOption[] = [
   { n: 'Savings account', rate: 2.5, tax: 'slab80tta', liquid: true, risk: 'None', ic: 'bank', d: 'Instant access. First ₹10K interest tax-free under 80TTA (old regime). Jana Small Finance Bank pays 2.5–7%, rising with the balance.', minM: 0 },
   { n: 'Liquid mutual fund', rate: 6.35, tax: 'slab', liquid: true, risk: 'Very low', ic: 'invest-cat', d: 'Redeems next business day. SBI Liquid Fund returned 6.35% in the year to October 2026. Ideal 1 week – 3 months.', minM: 0 },
-  { n: 'Overnight fund', rate: 5.17, tax: 'slab', liquid: true, risk: 'Negligible', ic: 'clock', d: '1-day maturity paper. Safest MF category. Below liquid funds but zero duration risk.', minM: 0 },
+  { n: 'Overnight fund', rate: 5.17, tax: 'slab', liquid: true, risk: 'Negligible', ic: 'clock', d: '1-day maturity paper. Safest MF category. Below liquid funds but zero duration risk. SBI’s fund returned 5.17% in the year to October 2026.', minM: 0 },
   { n: 'Bank FD (1 yr)', rate: 6.25, tax: 'slab', liquid: false, risk: 'None*', ic: 'lock', d: 'SBI: 6.25%. Jana Small Finance Bank: 7% for one year. DICGC insured to ₹5L. SBI’s early exit penalty is 0.5–1%.', minM: 1 },
-  { n: 'Arbitrage fund', rate: 6.09, tax: 'equity', liquid: true, risk: 'Low', ic: 'refresh', d: 'Exploits cash-futures spread. Equity tax: 20% STCG, 12.5% LTCG above ₹1.25L. Best for 20–30% slab holders after 3+ months.', minM: 3 },
+  { n: 'Arbitrage fund', rate: 6.09, tax: 'equity', liquid: true, risk: 'Low', ic: 'refresh', d: 'Exploits cash-futures spread. Equity tax: 20% STCG, 12.5% LTCG above ₹1.25L. Best for 20–30% slab holders after 3+ months. SBI’s fund returned 6.09% in the year to October 2026.', minM: 3 },
   { n: '91-day T-Bill', rate: 5.88, tax: 'slab', liquid: false, risk: 'None', ic: 'bills', d: 'Government of India backed. Zero credit risk. Buy via RBI Retail Direct or a debt MF.', minM: 3 },
-  { n: 'Money market fund', rate: 5.79, tax: 'slab', liquid: true, risk: 'Very low', ic: 'dollar', d: 'CDs, CPs, T-bills up to 1-year. Slightly longer paper than a liquid fund.', minM: 1 },
-  { n: 'Ultra short duration', rate: 6.06, tax: 'slab', liquid: true, risk: 'Low', ic: 'zap', d: '3–6 month Macaulay duration. Minor NAV moves. Good for 3–9 month horizon.', minM: 3 },
+  { n: 'Money market fund', rate: 5.79, tax: 'slab', liquid: true, risk: 'Very low', ic: 'dollar', d: 'CDs, CPs, T-bills up to 1-year. Slightly longer paper than a liquid fund. SBI’s fund returned 5.79% in the year to October 2026.', minM: 1 },
+  { n: 'Ultra short duration', rate: 6.06, tax: 'slab', liquid: true, risk: 'Low', ic: 'zap', d: '3–6 month Macaulay duration. Minor NAV moves. Good for 3–9 month horizon. SBI’s fund returned 6.06% in the year to October 2026.', minM: 3 },
   { n: 'Short duration fund', rate: 3.58, tax: 'slab', liquid: true, risk: 'Low–med', ic: 'trending', d: '1–3 year bond portfolio. Sensitive to rate changes: SBI’s fund returned 3.58% in the year to October 2026. Best for 6+ months.', minM: 6 },
   { n: 'Sweep-in FD', rate: 6.25, tax: 'slab', liquid: true, risk: 'None*', ic: 'layers', d: 'Bank auto-parks idle balance into FD; breaks in exact units when you spend. Zero effort, FD returns.', minM: 0 },
 ];

@@ -28,15 +28,15 @@ const REBASELINED: Record<string, { was: Partial<ParkOption>; now: Partial<ParkO
   },
   'Overnight fund': {
     was: { rate: 6.2, d: '1-day maturity paper. Safest MF category. Slightly below liquid funds but zero duration risk.' },
-    now: { rate: 5.17, d: '1-day maturity paper. Safest MF category. Below liquid funds but zero duration risk.' },
+    now: { rate: 5.17, d: '1-day maturity paper. Safest MF category. Below liquid funds but zero duration risk. SBI’s fund returned 5.17% in the year to October 2026.' },
   },
   'Bank FD (1 yr)': {
     was: { rate: 7.0, d: 'SBI/HDFC: 6.5–7%. Small Finance Banks: 7.5–8%. DICGC insured to ₹5L. ~1% premature exit penalty.' },
     now: { rate: 6.25, d: 'SBI: 6.25%. Jana Small Finance Bank: 7% for one year. DICGC insured to ₹5L. SBI’s early exit penalty is 0.5–1%.' },
   },
   'Arbitrage fund': {
-    was: { rate: 7.1 },
-    now: { rate: 6.09 },
+    was: { rate: 7.1, d: 'Exploits cash-futures spread. Equity tax: 20% STCG, 12.5% LTCG above ₹1.25L. Best for 20–30% slab holders after 3+ months.' },
+    now: { rate: 6.09, d: 'Exploits cash-futures spread. Equity tax: 20% STCG, 12.5% LTCG above ₹1.25L. Best for 20–30% slab holders after 3+ months. SBI’s fund returned 6.09% in the year to October 2026.' },
   },
   '91-day T-Bill': {
     was: { rate: 6.5 },
@@ -44,11 +44,11 @@ const REBASELINED: Record<string, { was: Partial<ParkOption>; now: Partial<ParkO
   },
   'Money market fund': {
     was: { rate: 6.8, d: 'CDs, CPs, T-bills up to 1-year. Lower volatility than liquid, slightly higher yield.' },
-    now: { rate: 5.79, d: 'CDs, CPs, T-bills up to 1-year. Slightly longer paper than a liquid fund.' },
+    now: { rate: 5.79, d: 'CDs, CPs, T-bills up to 1-year. Slightly longer paper than a liquid fund. SBI’s fund returned 5.79% in the year to October 2026.' },
   },
   'Ultra short duration': {
-    was: { rate: 7.0 },
-    now: { rate: 6.06 },
+    was: { rate: 7.0, d: '3–6 month Macaulay duration. Minor NAV moves. Good for 3–9 month horizon.' },
+    now: { rate: 6.06, d: '3–6 month Macaulay duration. Minor NAV moves. Good for 3–9 month horizon. SBI’s fund returned 6.06% in the year to October 2026.' },
   },
   'Short duration fund': {
     was: { rate: 7.4, d: '1–3 year bond portfolio. Higher yield but sensitive to rate changes. Best for 6+ months.' },
