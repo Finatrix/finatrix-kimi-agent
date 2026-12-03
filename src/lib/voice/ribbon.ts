@@ -35,8 +35,8 @@ export const RIBBONS: readonly Ribbon[] = [
   { colour: AMBER, freq: 2.8, speed: 1.5, phase: 0.6, ampMult: 0.85 },
 ];
 
-/** How far above the bottom edge the ribbons lie, in CSS pixels. */
-export const BASELINE_FROM_BOTTOM = 150;
+/** How far above the bottom edge the ribbons lie, in CSS pixels: loud speech fills the lower third. */
+export const BASELINE_FROM_BOTTOM = 178;
 
 export const rgba = (c: Rgb, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a))})`;
 const clamp01 = (x: number) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0);
@@ -139,9 +139,21 @@ export function levelTarget(phase: VoicePhase, live: VoiceLive, now: number, t: 
   }
 }
 
-/** How tall a ribbon stands, in CSS pixels, at this level. */
+/**
+ * How tall a ribbon stands, in CSS pixels, at this level. Even at rest each
+ * ribbon breathes a little on its own rhythm, so a quiet screen still looks alive.
+ */
 export function ribbonAmp(level: number, think: number, t: number, ribbon: Ribbon): number {
-  return (4 + clamp01(level) * 62 + 10 * think * Math.abs(Math.sin(t * 3 + ribbon.phase))) * ribbon.ampMult;
+  const breath = 3 * Math.sin(t * 1.3 + ribbon.phase);
+  return (8 + breath + clamp01(level) * 108 + 14 * think * Math.abs(Math.sin(t * 3 + ribbon.phase))) * ribbon.ampMult;
+}
+
+/**
+ * How brightly the warm light under the ribbons glows, 0–1: with the level,
+ * plus a slow pulse while thinking.
+ */
+export function glowStrength(level: number, think: number, t: number): number {
+  return clamp01(0.25 + 0.75 * clamp01(level) + 0.18 * clamp01(think) * (0.5 + 0.5 * Math.sin(t * 3.2)));
 }
 
 /** The ribbon's offset from the baseline at `x`: tallest in the middle, flat at the edges. */

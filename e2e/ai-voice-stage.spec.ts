@@ -167,12 +167,13 @@ test.describe('full-screen voice mode', () => {
       const canvas = document.querySelector<HTMLCanvasElement>('.fx-voice-canvas')!;
       const ctx = canvas.getContext('2d')!;
       const dpr = canvas.width / canvas.getBoundingClientRect().width;
-      const base = Math.round(canvas.height - 150 * dpr);
+      // 178 is BASELINE_FROM_BOTTOM in src/lib/voice/ribbon.ts.
+      const base = Math.round(canvas.height - 178 * dpr);
       const x = Math.round(canvas.width / 2) - 20;
       let best = 0;
       for (let k = 0; k < 12; k++) {
         await new Promise((r) => setTimeout(r, 80));
-        const top = base - Math.round(120 * dpr);
+        const top = base - Math.round(170 * dpr);
         const data = ctx.getImageData(x, top, 40, base - top).data;
         for (let row = 0; row < base - top; row++) {
           let lit = false;

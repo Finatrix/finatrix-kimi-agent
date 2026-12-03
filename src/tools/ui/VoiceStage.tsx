@@ -5,8 +5,8 @@ import type { VoicePhase } from '../../lib/voice/conversation';
 import { voiceLanguage } from '../../lib/voice/languages';
 import {
   BASELINE_FROM_BOTTOM, GOLD, RIBBONS, STILL_MIX, TEAL, WARM_WHITE,
-  blendMix, levelTarget, ribbonAmp, ribbonY, rgba, smoothLevel, wordsSpoken, wordsWithStarts,
-  type PhaseMix,
+  blendMix, glowStrength, levelTarget, ribbonAmp, ribbonY, rgba, smoothLevel, wordsSpoken, wordsWithStarts,
+  type PhaseMix, type Rgb,
 } from '../../lib/voice/ribbon';
 import { useReducedMotion } from '../../walkthrough/motion';
 import { useInertOutside } from '../../hooks/useInertOutside';
@@ -39,12 +39,57 @@ const CHIP: Record<VoicePhase, string> = {
   speaking: 'Answering',
 };
 
-/** One frame of ribbons. Colours are literal because canvas cannot read CSS variables. */
-function drawRibbons(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, mix: PhaseMix, level: number): void {
+/** Ribbon samples every this many CSS pixels across the screen. */
+const STEP = 3;
+/**
+ * The bloom is drawn this many times smaller, then stretched back up in two
+ * steps (through a canvas MID_SCALE times smaller): a cheap soft blur with no
+ * filter, and two steps keep a single big stretch's blocky edges away.
+ */
+const BLOOM_SCALE = 12;
+const MID_SCALE = 3;
+
+interface Bloom { small: CanvasRenderingContext2D; mid: CanvasRenderingContext2D }
+
+function newBloom(): Bloom | null {
+  const small = document.createElement('canvas').getContext('2d');
+  const mid = document.createElement('canvas').getContext('2d');
+  return small && mid ? { small, mid } : null;
+}
+
+/** One ribbon's lens: its wave above the baseline, mirrored a little shorter below. */
+function traceRibbon(ctx: CanvasRenderingContext2D, base: number, ys: Float32Array, n: number, lift = 1): void {
+  ctx.beginPath();
+  ctx.moveTo(0, base);
+  for (let i = 0; i < n; i++) ctx.lineTo(i * STEP, base - ys[i] * lift);
+  for (let i = n - 1; i >= 0; i--) ctx.lineTo(i * STEP, base + ys[i] * 0.85 * lift);
+  ctx.closePath();
+}
+
+/** A colour that fades in from both sides of the screen to `peak` in the middle. */
+function across(ctx: CanvasRenderingContext2D, w: number, colour: Rgb, peak: number): CanvasGradient {
+  const g = ctx.createLinearGradient(0, 0, w, 0);
+  g.addColorStop(0, rgba(colour, 0));
+  g.addColorStop(0.22, rgba(colour, peak * 0.25));
+  g.addColorStop(0.5, rgba(colour, peak));
+  g.addColorStop(0.78, rgba(colour, peak * 0.25));
+  g.addColorStop(1, rgba(colour, 0));
+  return g;
+}
+
+/**
+ * One frame of ribbons: a soft bloom, the four ribbons with a bright crest
+ * each, and the warm line they rise from. Colours are literal because canvas
+ * cannot read CSS variables.
+ */
+function drawRibbons(
+  ctx: CanvasRenderingContext2D, bloom: Bloom | null, samples: Float32Array[],
+  w: number, h: number, t: number, mix: PhaseMix, level: number,
+): void {
   ctx.clearRect(0, 0, w, h);
 
-  // The screen edge glows while listening.
-  const edge = 0.3 * mix.listening;
+  // The screen edge glows while listening: a wide faint stroke under a fine one (no shadow blur).
+  const edge = 0.32 * mix.listening;
   if (edge > 0.01) {
     ctx.save();
     const ang = t * 0.9;
@@ -55,43 +100,71 @@ function drawRibbons(ctx: CanvasRenderingContext2D, w: number, h: number, t: num
     g.addColorStop(0.5, rgba(WARM_WHITE, edge * 0.85));
     g.addColorStop(1, rgba(TEAL, edge * 0.6));
     ctx.strokeStyle = g;
-    ctx.lineWidth = 3;
-    ctx.shadowColor = rgba(GOLD, edge);
-    ctx.shadowBlur = 20;
     ctx.beginPath();
     // Phone screens have rounded corners; a desktop window does not.
     const r = w < 600 ? 44 : 0;
     if (typeof ctx.roundRect === 'function') ctx.roundRect(1.5, 1.5, w - 3, h - 3, r);
     else ctx.rect(1.5, 1.5, w - 3, h - 3);
+    ctx.globalAlpha = 0.3;
+    ctx.lineWidth = 12;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
   }
 
   const base = h - BASELINE_FROM_BOTTOM;
+  const think = mix.thinking;
+  const n = Math.floor(w / STEP) + 1;
+  RIBBONS.forEach((ribbon, k) => {
+    const amp = ribbonAmp(level, think, t, ribbon);
+    const ys = samples[k];
+    for (let i = 0; i < n; i++) ys[i] = Math.abs(ribbonY(i * STEP, w, t, amp, think, ribbon));
+  });
+
+  // Bloom: the ribbons again, a little fuller, drawn small and stretched back up.
+  if (bloom) {
+    const { small, mid } = bloom;
+    small.setTransform(1, 0, 0, 1, 0, 0);
+    small.clearRect(0, 0, small.canvas.width, small.canvas.height);
+    small.setTransform(1 / BLOOM_SCALE, 0, 0, 1 / BLOOM_SCALE, 0, 0);
+    small.globalCompositeOperation = 'lighter';
+    RIBBONS.forEach((ribbon, k) => {
+      traceRibbon(small, base, samples[k], n, 1.15);
+      small.fillStyle = across(small, w, ribbon.colour, 0.55);
+      small.fill();
+    });
+    mid.clearRect(0, 0, mid.canvas.width, mid.canvas.height);
+    mid.imageSmoothingEnabled = true;
+    mid.drawImage(small.canvas, 0, 0, mid.canvas.width, mid.canvas.height);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.globalAlpha = 0.75;
+    ctx.drawImage(mid.canvas, 0, 0, mid.canvas.width * MID_SCALE, mid.canvas.height * MID_SCALE);
+    ctx.restore();
+  }
+
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const think = mix.thinking;
-  for (const ribbon of RIBBONS) {
-    const amp = ribbonAmp(level, think, t, ribbon);
-    const g = ctx.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, rgba(ribbon.colour, 0));
-    g.addColorStop(0.5, rgba(ribbon.colour, 0.55));
-    g.addColorStop(1, rgba(ribbon.colour, 0));
-    const ys: number[] = [];
-    for (let x = 0; x <= w; x += 3) ys.push(Math.abs(ribbonY(x, w, t, amp, think, ribbon)));
+  RIBBONS.forEach((ribbon, k) => {
+    const ys = samples[k];
+    traceRibbon(ctx, base, ys, n);
+    ctx.fillStyle = across(ctx, w, ribbon.colour, 0.42);
+    ctx.fill();
+    // A bright crest along the top edge gives each ribbon a silky edge.
     ctx.beginPath();
     ctx.moveTo(0, base);
-    ys.forEach((y, i) => ctx.lineTo(i * 3, base - y));
-    for (let i = ys.length - 1; i >= 0; i--) ctx.lineTo(i * 3, base + ys[i] * 0.85);
-    ctx.closePath();
-    ctx.fillStyle = g;
-    ctx.fill();
-  }
-  const line = ctx.createLinearGradient(0, 0, w, 0);
-  line.addColorStop(0, rgba(WARM_WHITE, 0));
-  line.addColorStop(0.5, rgba(WARM_WHITE, 0.9));
-  line.addColorStop(1, rgba(WARM_WHITE, 0));
-  ctx.fillStyle = line;
+    for (let i = 0; i < n; i++) ctx.lineTo(i * STEP, base - ys[i]);
+    ctx.strokeStyle = across(ctx, w, ribbon.colour, 0.9);
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+  });
+  ctx.fillStyle = across(ctx, w, WARM_WHITE, 0.22);
+  ctx.fillRect(0, base - 3, w, 6);
+  ctx.fillStyle = across(ctx, w, WARM_WHITE, 0.95);
   ctx.fillRect(0, base - 0.75, w, 1.5);
   ctx.restore();
 }
@@ -110,6 +183,7 @@ export function VoiceStage({ voice, id, returnFocus }: {
   const closeRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const meterRef = useRef<HTMLSpanElement>(null);
+  const glowRef = useRef<HTMLDivElement>(null);
   const answerRef = useRef<HTMLParagraphElement>(null);
 
   // Read in render, before the chat behind turns inert and drops its focus.
@@ -128,8 +202,8 @@ export function VoiceStage({ voice, id, returnFocus }: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Tab') {
-        // Focus stays on this screen's two controls; everything behind is inert.
-        const items = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('select, button') ?? []);
+        // Focus stays on this screen's controls and the answer card; everything behind is inert.
+        const items = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('select, button, [tabindex="0"]') ?? []);
         if (!items.length) return;
         e.preventDefault();
         const at = items.indexOf(document.activeElement as HTMLElement);
@@ -166,6 +240,9 @@ export function VoiceStage({ voice, id, returnFocus }: {
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d') ?? null;
+    // The bloom's canvases are never on the page.
+    const bloom = ctx ? newBloom() : null;
+    let samples: Float32Array[] = [];
     let w = 0;
     let h = 0;
     let dpr = 1;
@@ -177,6 +254,13 @@ export function VoiceStage({ voice, id, returnFocus }: {
       h = r.height;
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
+      if (bloom) {
+        bloom.small.canvas.width = Math.max(1, Math.ceil(w / BLOOM_SCALE));
+        bloom.small.canvas.height = Math.max(1, Math.ceil(h / BLOOM_SCALE));
+        bloom.mid.canvas.width = Math.max(1, Math.ceil(w / MID_SCALE));
+        bloom.mid.canvas.height = Math.max(1, Math.ceil(h / MID_SCALE));
+      }
+      samples = RIBBONS.map(() => new Float32Array(Math.floor(w / STEP) + 1));
     };
     resize();
     const ro = typeof ResizeObserver === 'function' && canvas ? new ResizeObserver(resize) : null;
@@ -201,9 +285,16 @@ export function VoiceStage({ voice, id, returnFocus }: {
       mix = blendMix(mix, phase);
       if (ctx) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawRibbons(ctx, w, h, t, mix, level);
+        drawRibbons(ctx, bloom, samples, w, h, t, mix, level);
       }
       if (meterRef.current) meterRef.current.style.transform = `scaleX(${(0.04 + level * 0.96).toFixed(3)})`;
+      // The warm light under the ribbons swells with them: opacity and scale only, so it stays on the compositor.
+      const glow = glowRef.current;
+      if (glow && ctx) {
+        const g = glowStrength(level, mix.thinking, t);
+        glow.style.opacity = (0.55 + 0.45 * g).toFixed(3);
+        glow.style.transform = `scale(${(0.8 + 0.4 * g).toFixed(3)})`;
+      }
 
       const answer = answerRef.current;
       if (answer) {
@@ -242,7 +333,7 @@ export function VoiceStage({ voice, id, returnFocus }: {
   const stage = (
     <div
       ref={rootRef}
-      className={`fx-voice is-${state.phase}${reduced ? ' is-reduced' : ''}`}
+      className={`fx-tools fx-scope fx-voice is-${state.phase}${reduced ? ' is-reduced' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -255,6 +346,7 @@ export function VoiceStage({ voice, id, returnFocus }: {
     >
       <style>{STAGE_STYLES}</style>
       <div className="fx-voice-scrim" aria-hidden="true" />
+      <div ref={glowRef} className="fx-voice-glow" aria-hidden="true" />
       {reduced ? (
         <div className="fx-voice-still" aria-hidden="true">
           <span className="fx-voice-meter"><span ref={meterRef} /></span>
@@ -275,9 +367,10 @@ export function VoiceStage({ voice, id, returnFocus }: {
 
       <p className="fx-voice-chip" role="status">
         <i aria-hidden="true" />
-        <span>{CHIP[state.phase]}</span>
+        <span key={state.phase}>{CHIP[state.phase]}</span>
       </p>
 
+      <div className="fx-voice-halo" aria-hidden="true" />
       <h2 id={titleId} className="fx-voice-title">Ask FinatriX</h2>
 
       <p className="fx-voice-tx" lang={lang}>
@@ -287,7 +380,8 @@ export function VoiceStage({ voice, id, returnFocus }: {
       </p>
 
       {cardText && (
-        <div className="fx-voice-ans">
+        // Focusable so a keyboard can scroll a long answer.
+        <div className="fx-voice-ans" role="region" aria-label="Answer" tabIndex={0}>
           <small>FinatriX</small>
           <p ref={answerRef} className="fx-voice-words">
             {words.map((wd, i) => <span key={`${i}-${wd.start}`} className="w">{wd.word} </span>)}
@@ -307,66 +401,98 @@ export function VoiceStage({ voice, id, returnFocus }: {
 }
 
 /*
- * Always dark, by design, in both themes, so the colours are literal. The
- * display face falls back to the app's own font where Space Grotesk is absent.
+ * Always dark, by design, in both themes, so the colours are literal: a deep
+ * night backdrop (the page behind dimmed and blurred to a hint), a vignette,
+ * and warm light rising from the ribbons. The display face falls back to the
+ * app's own font where Space Grotesk is absent. 178px is BASELINE_FROM_BOTTOM
+ * in ribbon.ts, where the ribbons and their light sit. The root is also a
+ * portal root (.fx-tools.fx-scope), so it is styled as .fx-tools.fx-voice to
+ * win over the tools shell's own background, colour and position.
  */
 const STAGE_STYLES = `
-.fx-voice{position:fixed;inset:0;z-index:calc(var(--z-panel,400) + 2);overflow:hidden;color:#fff;color-scheme:dark;
-  background:rgba(7,7,10,.45);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);
+.fx-tools.fx-voice{position:fixed;inset:0;z-index:calc(var(--z-panel,400) + 2);overflow:hidden;color:#fff;color-scheme:dark;
+  background:rgba(7,7,10,.84);-webkit-backdrop-filter:blur(18px) brightness(.5) saturate(1.15);backdrop-filter:blur(18px) brightness(.5) saturate(1.15);
   font-family:'Geist',system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent;
-  animation:fxVoiceIn .32s ease-out backwards;}
-.fx-voice-scrim{position:absolute;inset:0;background:radial-gradient(120% 80% at 50% 40%,rgba(7,7,10,.5),rgba(7,7,10,.93));}
+  animation:fxVoiceIn .4s cubic-bezier(.2,.8,.2,1) backwards;}
+.fx-voice-scrim{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(140% 95% at 50% 40%,rgba(7,7,10,.15),rgba(5,5,8,.62) 62%,rgba(2,2,4,.94)),
+    linear-gradient(180deg,rgba(2,2,4,.55),rgba(2,2,4,0) 22%,rgba(2,2,4,0) 70%,rgba(2,2,4,.5));}
+.fx-voice-glow{position:absolute;left:-30%;right:-30%;bottom:0;height:100%;pointer-events:none;opacity:.7;
+  transform-origin:50% calc(100% - 178px);will-change:transform,opacity;
+  background:radial-gradient(42% 30% at 50% calc(100% - 178px),rgba(255,244,218,.2),rgba(226,182,84,.18) 30%,rgba(200,132,26,.08) 60%,rgba(200,132,26,0) 100%),
+    radial-gradient(70% 58% at 50% calc(100% - 150px),rgba(226,182,84,.16),rgba(200,132,26,.05) 55%,rgba(200,132,26,0) 100%);}
 .fx-voice-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;}
 .fx-voice-top{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:max(12px,env(safe-area-inset-left,0px));
   right:max(12px,env(safe-area-inset-right,0px));display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:2;}
-.fx-voice-lang{min-height:44px;max-width:min(60vw,260px);padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);
-  background:rgba(255,255,255,.06);color:rgba(255,255,255,.88);font:inherit;font-size:max(16px,var(--field-min-fs));text-overflow:ellipsis;}
-.fx-voice-close{width:44px;height:44px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(255,255,255,.18);
-  background:rgba(255,255,255,.08);color:#fff;cursor:pointer;padding:0;}
-.fx-voice-lang:focus-visible,.fx-voice-close:focus-visible{outline:2px solid #E2B654;outline-offset:2px;}
+.fx-voice-lang,.fx-voice-close{border:1px solid rgba(255,255,255,.14);
+  background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.04));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 6px 18px rgba(0,0,0,.35);}
+.fx-voice-lang{min-height:44px;max-width:min(60vw,260px);padding:0 14px;border-radius:999px;
+  color:rgba(255,255,255,.9);font:inherit;font-size:max(16px,var(--field-min-fs));text-overflow:ellipsis;}
+.fx-voice-lang option{background:#16151A;color:#fff;}
+.fx-voice-close{width:44px;height:44px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;color:#fff;cursor:pointer;padding:0;}
+.fx-voice-lang:focus-visible,.fx-voice-close:focus-visible,.fx-voice-ans:focus-visible{outline:2px solid #E2B654;outline-offset:2px;}
 .fx-voice-chip{position:absolute;top:calc(env(safe-area-inset-top,0px) + 62px);left:50%;transform:translateX(-50%);margin:0;
-  display:flex;gap:7px;align-items:center;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);
-  font-size:13px;font-weight:500;color:rgba(255,255,255,.85);white-space:nowrap;z-index:2;}
-.fx-voice-chip i{width:7px;height:7px;border-radius:50%;background:#E2B654;box-shadow:0 0 8px #E2B654;}
+  display:flex;gap:8px;align-items:center;padding:6px 13px 6px 11px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.12);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 8px 24px rgba(0,0,0,.4),0 0 28px rgba(226,182,84,.14);
+  font-size:13px;font-weight:500;color:rgba(255,255,255,.9);white-space:nowrap;z-index:2;}
+.fx-voice-chip span{animation:fxVoiceChip .35s ease-out backwards;}
+.fx-voice-chip i{position:relative;width:7px;height:7px;border-radius:50%;background:#E2B654;box-shadow:0 0 6px #E2B654,0 0 14px rgba(226,182,84,.6);}
+.fx-voice-chip i::after{content:'';position:absolute;inset:0;border-radius:50%;background:#E2B654;opacity:0;}
+.fx-voice.is-listening .fx-voice-chip i::after{animation:fxVoiceRing 1.8s ease-out infinite;}
+.fx-voice.is-thinking .fx-voice-chip i{animation:fxVoiceBlink 1s ease-in-out infinite;}
+.fx-voice.is-speaking .fx-voice-chip i{background:#FFF4DA;}
 .fx-voice-title{position:absolute;top:30%;left:16px;right:16px;margin:0;text-align:center;z-index:2;
   font:700 40px/1.1 'Space Grotesk','Geist',system-ui,sans-serif;letter-spacing:-.02em;
-  background:linear-gradient(90deg,#F7DC92,#E2B654 40%,#FFF4DA 60%,#C8841A);-webkit-background-clip:text;background-clip:text;color:transparent;
-  transition:opacity .4s;}
-.fx-voice.is-speaking .fx-voice-title{opacity:0;}
+  background:linear-gradient(100deg,#C8841A 0%,#E2B654 22%,#F7DC92 40%,#FFF4DA 50%,#F7DC92 60%,#E2B654 78%,#C8841A 100%);
+  background-size:250% 100%;background-position:0% 50%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:fxVoiceSheen 7s ease-in-out infinite alternate;transition:opacity .45s ease,transform .45s ease;}
+.fx-voice-halo{position:absolute;top:calc(30% - 70px);left:50%;width:min(440px,112vw);height:184px;margin-left:min(-220px,-56vw);
+  pointer-events:none;background:radial-gradient(closest-side,rgba(226,182,84,.15),rgba(226,182,84,.05) 55%,rgba(226,182,84,0));transition:opacity .45s ease;}
+.fx-voice.is-speaking .fx-voice-title{opacity:0;transform:translateY(-10px) scale(.97);}
+.fx-voice.is-speaking .fx-voice-halo{opacity:0;}
 .fx-voice-tx{position:absolute;left:max(26px,calc(50% - 280px));right:max(26px,calc(50% - 280px));top:44%;margin:0;text-align:center;z-index:2;
-  font:600 22px/1.3 'Space Grotesk','Geist',system-ui,sans-serif;letter-spacing:-.01em;overflow-wrap:anywhere;
-  transition:opacity .5s,transform .5s,top .5s;}
-.fx-voice-tx .ph{color:rgba(255,255,255,.42);font-weight:500;}
+  font:600 22px/1.3 'Space Grotesk','Geist',system-ui,sans-serif;letter-spacing:-.01em;overflow-wrap:anywhere;color:rgba(255,255,255,.96);
+  text-shadow:0 2px 20px rgba(0,0,0,.6);transition:opacity .5s ease,transform .5s ease,top .5s ease;}
+.fx-voice-tx .ph{color:rgba(255,255,255,.58);font-weight:500;}
 .fx-voice-tx .w{animation:fxVoiceWord .35s ease-out backwards;}
-.fx-voice.is-speaking .fx-voice-tx,.fx-voice.is-thinking .fx-voice-tx{opacity:.5;transform:translateY(-8px) scale(.94);}
+.fx-voice.is-speaking .fx-voice-tx,.fx-voice.is-thinking .fx-voice-tx{opacity:.62;transform:translateY(-8px) scale(.94);}
 .fx-voice.is-speaking .fx-voice-tx{top:22%;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
 .fx-voice-ans{position:absolute;left:max(16px,calc(50% - 280px));right:max(16px,calc(50% - 280px));
-  bottom:calc(196px + env(safe-area-inset-bottom,0px));max-height:max(120px,calc(60dvh - 196px - env(safe-area-inset-bottom,0px)));
-  overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;border-radius:22px;background:rgba(30,26,18,.74);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(226,182,84,.28);z-index:2;
-  animation:fxVoiceCard .5s ease-out backwards;}
-.fx-voice-ans small{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#E2B654;margin-bottom:4px;}
-.fx-voice-words{position:relative;margin:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere;}
+  bottom:calc(226px + env(safe-area-inset-bottom,0px));max-height:max(120px,calc(70dvh - 226px - env(safe-area-inset-bottom,0px)));
+  overflow-y:auto;overscroll-behavior:contain;padding:15px 18px 16px;border-radius:22px;
+  background:linear-gradient(180deg,rgba(46,39,26,.84),rgba(20,18,14,.9));
+  -webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);border:1px solid rgba(226,182,84,.26);
+  box-shadow:inset 0 1px 0 rgba(255,244,218,.14),inset 0 -1px 0 rgba(0,0,0,.3),0 24px 48px -12px rgba(0,0,0,.7),0 0 44px -8px rgba(226,182,84,.22);
+  z-index:2;animation:fxVoiceCard .55s cubic-bezier(.2,.8,.2,1) backwards;}
+.fx-voice-ans small{display:block;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#E2B654;margin-bottom:6px;}
+.fx-voice-words{position:relative;margin:0;font-size:16px;line-height:1.45;overflow-wrap:anywhere;}
 .fx-voice-words .w{color:#fff;transition:color .25s;}
-.fx-voice-words.is-karaoke .w{color:rgba(255,255,255,.4);}
+.fx-voice-words.is-karaoke .w{color:rgba(255,255,255,.56);}
 .fx-voice-words.is-karaoke .w.on{color:#fff;}
 .fx-voice-ans .fx-voice-note{margin:8px 0 0;max-width:none;}
-.fx-voice-foot{position:absolute;left:16px;right:16px;bottom:max(20px,calc(env(safe-area-inset-bottom,0px) + 8px));text-align:center;z-index:2;}
-.fx-voice-foot p{margin:0;font-size:13px;color:rgba(255,255,255,.6);}
-.fx-voice-note{font-size:11px;line-height:1.45;color:rgba(255,255,255,.5);margin:4px auto 0;max-width:40ch;}
-.fx-voice-still{position:absolute;left:0;right:0;bottom:0;height:300px;display:grid;place-items:center;pointer-events:none;
-  background:radial-gradient(60% 50% at 50% 100%,rgba(226,182,84,.32),rgba(226,182,84,0) 70%);}
-.fx-voice-meter{display:block;width:160px;height:4px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden;}
-.fx-voice-meter span{display:block;height:100%;background:#E2B654;transform-origin:left center;transform:scaleX(.04);}
+.fx-voice-foot{position:absolute;left:16px;right:16px;bottom:max(20px,calc(env(safe-area-inset-bottom,0px) + 8px));text-align:center;z-index:2;
+  text-shadow:0 1px 10px rgba(0,0,0,.8);}
+.fx-voice-foot p{margin:0;font-size:13px;color:rgba(255,255,255,.7);}
+.fx-voice-note{font-size:11px;line-height:1.45;color:rgba(255,255,255,.6);margin:4px auto 0;max-width:40ch;}
+.fx-voice-still{position:absolute;left:0;right:0;bottom:0;height:356px;display:grid;place-items:center;pointer-events:none;}
+.fx-voice-meter{display:block;width:160px;height:4px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden;
+  box-shadow:0 0 18px rgba(226,182,84,.35);}
+.fx-voice-meter span{display:block;height:100%;background:linear-gradient(90deg,#C8841A,#E2B654,#FFF4DA);transform-origin:left center;transform:scaleX(.04);}
 .fx-voice .fx-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .fx-voice{background:rgba(7,7,10,.9);}
-  .fx-voice-ans{background:rgba(30,26,18,.96);}
+  .fx-tools.fx-voice{background:rgba(7,7,10,.95);}
+  .fx-voice-ans{background:rgba(24,21,15,.97);}
 }
 @keyframes fxVoiceIn{from{opacity:0}}
 @keyframes fxVoiceWord{from{opacity:0;filter:blur(5px)}}
-@keyframes fxVoiceCard{from{opacity:0;transform:translateY(14px)}}
-.fx-voice.is-reduced,.fx-voice.is-reduced *{animation:none!important;transition:none!important;}
-.fx-voice.is-reduced .fx-voice-tx{transform:none;}
-@media (prefers-reduced-motion: reduce){.fx-voice,.fx-voice *{animation:none!important;transition:none!important;}}
+@keyframes fxVoiceCard{from{opacity:0;transform:translateY(16px) scale(.98)}}
+@keyframes fxVoiceChip{from{opacity:0;transform:translateY(3px)}}
+@keyframes fxVoiceRing{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(3)}}
+@keyframes fxVoiceBlink{50%{opacity:.35}}
+@keyframes fxVoiceSheen{to{background-position:100% 50%}}
+.fx-voice.is-reduced,.fx-voice.is-reduced *,.fx-voice.is-reduced *::after{animation:none!important;transition:none!important;}
+.fx-voice.is-reduced .fx-voice-tx,.fx-voice.is-reduced .fx-voice-title{transform:none;}
+@media (prefers-reduced-motion: reduce){.fx-voice,.fx-voice *,.fx-voice *::after{animation:none!important;transition:none!important;}}
 `;
