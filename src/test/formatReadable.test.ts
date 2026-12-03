@@ -52,8 +52,11 @@ describe('cfmtSh — a value that is not a number (review-3)', () => {
       for (const n of [NaN, undefined as unknown as number, null as unknown as number]) {
         expect(cfmtSh(n, code), `${n} ${code}`).toBe(cfmtSh(0, code));
       }
-      expect(cfmtSh(NaN, code)).toBe(cfmt(NaN, code));
     }
+    // The same text cfmt gives. (Not compared for AED: Intl puts a no-break
+    // space after the code where the short form has always used a plain one.)
+    expect(cfmtSh(NaN, 'INR')).toBe(cfmt(NaN, 'INR'));
+    expect(cfmtSh(NaN, 'USD')).toBe(cfmt(NaN, 'USD'));
   });
 
   it('never throws on an infinite value', () => {
