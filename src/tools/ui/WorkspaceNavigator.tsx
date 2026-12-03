@@ -24,7 +24,8 @@ export function WorkspaceNavigator() {
   return <SmartAssist tour="dashboard-navigator" title="Your next useful step" description="Automatically checks which tools have saved inputs and which monthly records may need attention. This is a data checklist, not a financial score.">
     <div className="fx-smart-actions">
       {last && <Link className="btn btn-sm" to={last.href}>Continue {last.name}</Link>}
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setScope('review'); setQuery(''); setOpen(true); }}>Review {countOf(attention, 'data gap')}</button>
+      {/* Nothing to review means nothing to press (m138). */}
+      {attention > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setScope('review'); setQuery(''); setOpen(true); }}>Review {countOf(attention, 'data gap')}</button>}
     </div>
     <details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className="fx-smart-summary">Find a tool or inspect saved data</summary>
