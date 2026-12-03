@@ -61,6 +61,15 @@ export function hasAnyData(): boolean {
   return getDataSummary().some((d) => d.present);
 }
 
+/**
+ * True when there are saved amounts a currency label would apply to. The
+ * currency setting itself is not one, so a first-time visitor who has only
+ * picked a currency is changing a label on nothing.
+ */
+export function hasFinanceData(): boolean {
+  return getDataSummary().some((d) => d.present && d.key !== 'fx_currency');
+}
+
 /** Download a portable JSON backup of every FinatriX key the user owns. */
 export function exportBackup(now = new Date()): boolean | Promise<boolean> {
   const payload: Record<string, unknown> = {};

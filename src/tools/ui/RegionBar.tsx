@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useMarket } from '../MarketContext';
 import { useCurrency } from '../CurrencyContext';
@@ -6,6 +6,7 @@ import { MARKET_LIST, type MarketId } from '../lib/markets';
 import { CURRENCY_CODES, currencySym } from '../lib/format';
 import { store } from '../lib/storage';
 import { hasAnyData } from '../lib/settings';
+import { useCurrencyChange } from './CurrencyChangeDialog';
 
 /**
  * Country and currency, on the tool itself.
@@ -30,6 +31,12 @@ export function RegionBar({ tour }: {
   const { code, setCode } = useCurrency();
   const uid = useId();
   const [status, setStatus] = useState('');
+  // A country change announces itself and the currency change it brings as one message.
+  const countryNote = useRef('');
+  // Relabelling saved amounts asks first; see CurrencyChangeDialog.
+  const currencyChange = useCurrencyChange(useCallback((next: string) => {
+    setStatus(`${countryNote.current} Amounts now use ${next}.`.trim());
+  }, []));
 
   // A first-time visitor who has never picked a currency and has no saved data
   // reads amounts in their detected country's currency straight away. Anyone
@@ -45,8 +52,9 @@ export function RegionBar({ tour }: {
     const pack = MARKET_LIST.find((m) => m.id === next);
     if (!pack) return;
     setMarket(next);
-    setCode(pack.currency);
-    setStatus(`Country set to ${pack.name}. Amounts now use ${pack.currency}.`);
+    countryNote.current = `Country set to ${pack.name}.`;
+    setStatus(countryNote.current);
+    currencyChange.request(pack.currency);
   };
 
   return (
@@ -71,10 +79,7 @@ export function RegionBar({ tour }: {
             id={`${uid}-currency`}
             className="fs"
             value={code}
-            onChange={(e) => {
-              setCode(e.target.value);
-              setStatus(`Currency set to ${e.target.value}.`);
-            }}
+            onChange={(e) => { countryNote.current = ''; currencyChange.request(e.target.value); }}
           >
             {CURRENCY_CODES.map((c) => (
               <option key={c} value={c}>{currencySym(c).trim()} {c}{c === market.currency ? ` · ${market.name}` : ''}</option>
@@ -91,6 +96,7 @@ export function RegionBar({ tour }: {
         <Link to="/tools/reference">reference data</Link>.
       </p>
       <p className="fx-region-status" aria-live="polite">{status}</p>
+      {currencyChange.dialog}
     </section>
   );
 }

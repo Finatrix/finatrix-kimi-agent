@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { RemindersCard } from '../ui/Reminders';
 import { AppLockCard } from '../ui/AppLockCard';
 import { WidgetCard } from '../ui/WidgetCard';
@@ -8,6 +8,7 @@ import { PageHead, ToolFoot } from '../ui/common';
 import { Icon } from '../ui/Icon';
 import { useToast } from '../ui/Toast';
 import { useCurrency } from '../CurrencyContext';
+import { useCurrencyChange } from '../ui/CurrencyChangeDialog';
 import { useMarket } from '../MarketContext';
 import { useTheme } from '../../context/ThemeContext';
 import { CURRENCY_CODES, currencySym } from '../lib/format';
@@ -34,10 +35,11 @@ function Section({ title, desc, tour, children }: { title: string; desc?: string
 export default function SettingsPage() {
   const { notify } = useToast();
   const { user } = useAuth();
-  const { code, setCode } = useCurrency();
+  const { code } = useCurrency();
   const { id: marketId, market, setMarket, detected } = useMarket();
   const { theme, setTheme, followsSystem, followSystem } = useTheme();
   const [confirmReset, setConfirmReset] = useState(false);
+  const currencyChange = useCurrencyChange(useCallback((next: string) => notify(`Currency set to ${next}`, 'ok'), [notify]));
   const [, force] = useState(0);
 
   const areas = getDataSummary();
@@ -148,7 +150,7 @@ export default function SettingsPage() {
               type="button"
               className="btn btn-ghost btn-sm"
               style={{ width: 'auto' }}
-              onClick={() => { setCode(market.currency); notify(`Currency set to ${market.currency}`, 'ok'); }}
+              onClick={() => currencyChange.request(market.currency)}
             >
               Switch to {market.currency}
             </button>
@@ -181,13 +183,15 @@ export default function SettingsPage() {
           id="fx-set-cur"
           className="fs"
           value={code}
-          onChange={(e) => { setCode(e.target.value); notify(`Currency set to ${e.target.value}`, 'ok'); }}
+          onChange={(e) => currencyChange.request(e.target.value)}
           style={{ width: '100%' }}
         >
           {CURRENCY_CODES.map((k) => (
             <option key={k} value={k}>{currencySym(k)} {k}</option>
           ))}
         </select>
+        <p className="note" style={{ marginTop: 10 }}>Changing it relabels your amounts; it does not convert them.</p>
+        {currencyChange.dialog}
       </Section>
 
       {/* Data & privacy */}
