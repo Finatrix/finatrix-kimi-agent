@@ -22,7 +22,7 @@ import { store } from './storage';
 export const LOCAL_ONLY_KEYS = ['fx_last_backup_export', 'fx_activity', 'fx_last_tool', 'fx_notif_read', 'fx_notif_dismissed', 'fx_notif_seen_at', 'fx_dash_layout', 'fx_exp_catsort', 'fx_onboarding_done', 'fx_walkthrough_seen', 'fx_tour_progress', 'fx_tour_optout', 'fx_tour_offer', 'fx_trip_card_hidden'];
 
 /** Human labels for the tool data keys (for the storage summary). */
-const KEY_LABEL: Record<string, string> = {
+export const KEY_LABEL: Record<string, string> = {
   fx_bb_data: 'Budget', fx_bb_cats: 'Budget categories',
   fx_bb_catprefs: 'Category arrangement',
   fx_bb_cats_by_month: 'Per-month categories',
@@ -70,22 +70,28 @@ export function hasFinanceData(): boolean {
   return getDataSummary().some((d) => d.present && d.key !== 'fx_currency');
 }
 
-/** Download a portable JSON backup of every FinatriX key the user owns. */
-export function exportBackup(now = new Date()): boolean | Promise<boolean> {
+/** The backup document for every FinatriX key the user owns, or null with none. */
+export function backupDocument(now = new Date()): { app: 'FinatriX'; kind: 'backup'; version: 1; exportedAt: string; data: Record<string, unknown> } | null {
   const payload: Record<string, unknown> = {};
   for (const k of SYNC_KEYS) {
     const raw = readRaw(k);
     if (raw == null) continue;
     try { payload[k] = JSON.parse(raw); } catch { payload[k] = raw; }
   }
-  if (Object.keys(payload).length === 0) return false;
-  const doc = {
+  if (Object.keys(payload).length === 0) return null;
+  return {
     app: 'FinatriX',
     kind: 'backup',
     version: 1,
     exportedAt: now.toISOString(),
     data: payload,
   };
+}
+
+/** Download a portable JSON backup of every FinatriX key the user owns. */
+export function exportBackup(now = new Date()): boolean | Promise<boolean> {
+  const doc = backupDocument(now);
+  if (!doc) return false;
   // Local, not UTC: the filename should name the day the user pressed Export.
   const stamp = ymdLocal(now);
   return downloadBlob(`finatrix-backup-${stamp}.json`, new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }));

@@ -16,6 +16,7 @@ import { MARKET_LIST } from '../lib/markets';
 import { getDataSummary, hasAnyData, exportBackup, resetAllData } from '../lib/settings';
 import PrivacyControls from '../ui/PrivacyControls';
 import { DataReadiness } from '../ui/DataReadiness';
+import { BackupRestore } from '../ui/BackupRestore';
 import { store } from '../lib/storage';
 import { useAuth } from '../../context/AuthContext';
 import { rateApp, rateUrl, shareApp } from '../../lib/shareApp';
@@ -210,7 +211,7 @@ export default function SettingsPage() {
         </Section>
       )}
 
-      <Section tour="settings-records" title="Your finance records" desc="Export a backup of your finance records, including review notes and emergency-fund plans. Backups contain personal information; store them somewhere private.">
+      <Section tour="settings-records" title="Your finance records" desc="Export a backup of your finance records, including review notes and emergency-fund plans, and restore it here or on another device. Backups contain personal information; store them somewhere private.">
         {anyData ? (
           <ul style={{ listStyle: 'none', margin: '0 0 14px', padding: 0 }}>
             {areas.filter((a) => a.present).map((a) => (
@@ -232,6 +233,7 @@ export default function SettingsPage() {
           <Link to="/tools/reports" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <Icon name="layers" size={15} />Branded reports
           </Link>
+          <BackupRestore signedIn={!!user} onRestored={() => force((x) => x + 1)} />
         </div>
 
         <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--hair2)' }} data-tour="settings-clear">
