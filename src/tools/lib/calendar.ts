@@ -95,7 +95,7 @@ export function getMonthEvents(month: string): FinEvent[] {
       id: `invest-${month}`,
       date: `${month}-01`,
       type: 'invest',
-      title: 'Investing SIP',
+      title: 'Monthly investing',
       amount: Math.round(snap.invest.monthly),
       detail: `${snap.invest.profile} portfolio contribution${snap.invest.provenance === 'legacy' ? ' · older saved plan: confirm its currency and market in InvestMatch' : ''}`,
       icon: 'invest',

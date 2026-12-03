@@ -38,6 +38,7 @@ export default function SplitsPage() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [showAll, setShowAll] = useState(false);
   const show = (paise: number) => fmtExact(paise / 100, currency);
+  const example = (n: number) => new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n);
 
   // Everyone on the list, plus anyone a balance still names; biggest balance first.
   const rows = useMemo(() => {
@@ -105,7 +106,7 @@ export default function SplitsPage() {
           <Icon name="users" size={40} style={{ color: 'var(--ink3)', marginBottom: 12 }} />
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 6px' }}>Nobody owes anybody yet</h2>
           <p className="note" style={{ maxWidth: 420, margin: '0 auto' }}>
-            Split ₹2,400 with three friends and ₹600 goes into your spending, while each friend owes you ₹600.
+            Split {example(2400)} with three friends and {example(600)} goes into your spending, while each friend owes you {example(600)}.
             They don’t need FinatriX: this list is yours alone.
           </p>
         </div>
