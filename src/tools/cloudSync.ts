@@ -3,6 +3,7 @@ import { runRemoteApply, store } from './lib/storage';
 import { TOMBSTONE_KEY } from './lib/expenseTombstones';
 import { clearPhotos } from '../lib/billPhotos';
 import { mergeCloudBlob, SPLIT_ENTRIES_KEY, SPLIT_PEOPLE_KEY, TRIPS_KEY } from './lib/syncMerge';
+import { fitsCloudRow } from './cloudSyncLimit';
 
 /**
  * Cloud sync bridge for the tools.
@@ -297,6 +298,11 @@ export async function pushLocalToCloud(userId: string): Promise<SyncStatus> {
   let blob: Record<string, string> = {};
   for (const [key, value] of Object.entries(local)) if (value != null) blob[key] = value;
   let staleLocal = false;
+  // The database refuses a row over its cap; uploading megabytes it will refuse helps nobody.
+  if (!fitsCloudRow(blob)) {
+    console.warn('Cloud backup skipped: saved data is over the cloud size limit.');
+    return 'error';
+  }
 
   /** Fold in a row another device wrote, and show its rows here too. */
   const reconcile = (row: CloudRow): boolean => {
