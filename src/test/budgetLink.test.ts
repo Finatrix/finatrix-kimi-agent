@@ -15,7 +15,11 @@ import { financialInsights } from '../tools/ai/briefing';
 import { buildUserMessage } from '../tools/ai/prompts';
 import { buildFocusDetail } from '../tools/ai/focusData';
 import { focusWithoutBudget, snapshotJson, TRACKING_ONLY_GAP, withoutBudget } from '../tools/ai/trackOnly';
-import { ask } from '../tools/ai/assistant';
+import { ask, askForMonthlyReview } from '../tools/ai/assistant';
+import { describeFocus, focusAriaLabel } from '../tools/ai/focus';
+import { buildExpenseExport } from '../tools/lib/reports';
+import { meetsNeeds } from '../tour/dom';
+import expensesChapter from '../tour/chapters/expenses';
 
 const transport = vi.hoisted(() => vi.fn());
 vi.mock('../lib/ai/transport', () => ({ requestCompletion: transport }));
@@ -201,6 +205,47 @@ describe('Home snapshot, notifications, reminders and widgets', () => {
     expect(sunday({ ...ctx, budgetLinked: false })?.body).toBe('See how this month’s spending is going.');
   });
 
+  it('Home never suggests planning a budget as the next step', () => {
+    expect(readDashboard().nextAction?.href).toBe('/tools/budget');
+    setBudgetLinked(false);
+    expect(readDashboard().nextAction?.href).toBe('/tools/expenses');
+  });
+
+  it('morning and midday sayings never send someone to a budget', () => {
+    const prefs = { ...DEFAULT_REMINDER_PREFS, enabled: true, morning: true, midday: true };
+    const sayings = (budgetLinked: boolean) => {
+      const out: string[] = [];
+      // A year of days reaches every saying in both lists.
+      for (let d = 0; d < 366; d += 1) {
+        const now = new Date(2026, 0, 1 + d, 5, 0, 0);
+        for (const p of planReminders(now, prefs, { expenses: [], upcoming: [], overspent: false, budgetLinked })) {
+          if (p.kind === 'morning' || p.kind === 'midday') out.push(p.body);
+        }
+      }
+      return out;
+    };
+    expect(sayings(true).some((b) => /\bbudget\b/i.test(b))).toBe(true);
+    const track = sayings(false);
+    expect(track.length).toBeGreaterThan(0);
+    expect(track.some((b) => /\bbudget\b/i.test(b))).toBe(false);
+  });
+
+  it('the Reports export carries no budget, and the same spending', () => {
+    seed();
+    const linked = buildExpenseExport(CM)!;
+    expect(linked.budget).toBeGreaterThan(0);
+    expect(linked.categoryBudgets?.length).toBeGreaterThan(0);
+    setBudgetLinked(false);
+    const track = buildExpenseExport(CM)!;
+    expect(track.budget).toBe(0);
+    expect(track.trackOnly).toBe(true);
+    expect(track.budgetUsedPct).toBeUndefined();
+    expect(track.categoryBudgets).toBeUndefined();
+    expect(track.breakdown).toEqual(linked.breakdown);
+    expect(track.txCount).toBe(linked.txCount);
+    expect(track.dailyAvg).toBe(linked.dailyAvg);
+  });
+
   it('widgets carry no free-per-day amount and no "set a budget" prompt', () => {
     const now = new Date(2026, 2, 15, 14, 30);
     const input = {
@@ -291,9 +336,55 @@ describe('AI snapshot', () => {
     expect(transport.mock.calls[1][0].system).toBe(transport.mock.calls[0][0].system);
   });
 
+  it('calls the timeline a spending timeline, with nothing to ask about a budget', () => {
+    const tl = { kind: 'timeline', granularity: 'weekly' } as const;
+    expect(describeFocus(tl).title).toBe('Budget timeline');
+    const track = describeFocus(tl, false);
+    const overview = describeFocus({ kind: 'overview' }, false);
+    expect(track.title).toBe('Spending timeline');
+    for (const text of [track.title, track.subtitle, ...track.prompts, overview.subtitle, ...overview.prompts, focusAriaLabel(tl, false)]) {
+      expect(text).not.toMatch(/budget/i);
+    }
+  });
+
+  it('ask() names the timeline as the screen shows it, and the monthly review asks for no budget adherence', async () => {
+    setBudgetLinked(false);
+    await ask({ ...input, question: 'Why?', focus: { kind: 'timeline', granularity: 'weekly' } });
+    expect(transport.mock.calls[0][0].user).toContain('The user is looking at: Spending timeline');
+    await askForMonthlyReview({ ...input });
+    expect(transport.mock.calls[1][0].user).toContain('monthly financial review');
+    expect(transport.mock.calls[1][0].user).not.toContain('Budget adherence');
+    setBudgetLinked(true);
+    await askForMonthlyReview({ ...input });
+    expect(transport.mock.calls[2][0].user).toContain('Budget adherence');
+  });
+
   it('serialises the track-only snapshot into the user message without budget keys', () => {
     const msg = buildUserMessage(withoutBudget(buildSnapshot(input)), 'Hi');
     expect(msg).not.toContain('"spendableBudget"');
     expect(msg).toContain('"totalSpent"');
+  });
+});
+
+describe('tour', () => {
+  const env = { native: false, signedIn: true, hasData: true, wide: true };
+  const shown = (trackOnly: boolean) => expensesChapter.steps.filter((st) => meetsNeeds(st.needs, { ...env, trackOnly }));
+
+  it('shows one version of each Expense Tracker step, by mode', () => {
+    const linked = shown(false).map((st) => st.id);
+    const track = shown(true).map((st) => st.id);
+    expect(linked).toEqual(expect.arrayContaining(['kpis', 'pacing', 'score', 'timeline', 'good']));
+    expect(linked.some((id) => id.endsWith('-track'))).toBe(false);
+    expect(track).toEqual(expect.arrayContaining(['kpis-track', 'pacing-track', 'timeline-track', 'good-track']));
+    expect(track).not.toEqual(expect.arrayContaining(['kpis']));
+    expect(track.some((id) => ['kpis', 'pacing', 'score', 'warnings', 'catbudgets', 'timeline', 'good'].includes(id))).toBe(false);
+    // Absent means linked, so a chapter run without the setting is unchanged.
+    expect(expensesChapter.steps.filter((st) => meetsNeeds(st.needs, env)).map((st) => st.id)).toEqual(linked);
+  });
+
+  it('no step shown in track-only talks about a budget (the Budget Builder tool may be named)', () => {
+    for (const st of shown(true)) {
+      expect(`${st.title} ${st.body}`).not.toMatch(/budget(?! Builder)|safe to spend|month score/i);
+    }
   });
 });
