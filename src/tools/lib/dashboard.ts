@@ -419,7 +419,7 @@ export function readDashboard(): DashboardSnapshot {
   const pillars: Pillar[] = [
     { id: 'budget', label: 'Budget', href: '/tools/budget', done: budgetDone, detail: budgetDone && income ? 'Income & plan set' : 'Plan your 50/30/20' },
     { id: 'expenses', label: 'Track spending', href: '/tools/expenses', done: expensesDone, detail: expensesDone ? 'Logging expenses' : 'Log your first expense' },
-    { id: 'goals', label: 'Set a goal', href: '/tools/goals', done: goalsDone, detail: goalsDone && goal ? goal.name : 'Work back to a monthly SIP' },
+    { id: 'goals', label: 'Set a goal', href: '/tools/goals', done: goalsDone, detail: goalsDone && goal ? goal.name : 'Work back to a monthly amount' },
     { id: 'investmatch', label: 'Invest', href: '/tools/investmatch', done: investDone, detail: investDone && invest ? `${invest.profile} illustration` : 'Illustrate a mix for your risk' },
     { id: 'parksmart', label: 'Compare cash options', href: '/tools/parksmart', done: parkUsed, detail: parkUsed ? 'Cash options explored' : 'Compare short-term, post-tax returns' },
     { id: 'peercompare', label: 'Benchmark', href: '/tools/peercompare', done: peerUsed, detail: peerUsed ? 'Compared to peers' : 'See where you stand' },

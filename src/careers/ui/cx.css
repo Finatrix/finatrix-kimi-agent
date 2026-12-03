@@ -408,7 +408,7 @@ a.cx-tile:hover { background: color-mix(in srgb, var(--cx-panel) 92%, var(--ink)
 .cx.fx-tools .btn-sm { min-height: 34px; padding: 0 14px; font-size: 13px; }
 
 .cx.fx-tools .fl { font-size: 13px; font-weight: 500; color: var(--ink2); }
-.cx.fx-tools .fi, .cx.fx-tools .fs { min-height: 44px; padding: 10px 14px; font-size: 15px; border-radius: var(--cx-r-md); }
+.cx.fx-tools .fi, .cx.fx-tools .fs { min-height: 44px; padding: 10px 14px; font-size: max(15px, var(--field-min-fs)); border-radius: var(--cx-r-md); }
 .cx.fx-tools .note { font-size: 13px; line-height: 1.55; }
 .cx.fx-tools .panel-title { font-size: 16px; }
 .cx.fx-tools .stat-cell { box-shadow: none; border-radius: var(--cx-r-md); text-align: left; padding: 16px; }

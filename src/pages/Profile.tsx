@@ -48,7 +48,7 @@ export default function Profile() {
         }
       >
         <Notice kind="info">You're browsing as a guest. Tools work, but data stays on this device only.</Notice>
-        <Link to="/tools" className="fx-prose-link text-[14px]">
+        <Link to="/tools/all" className="fx-prose-link text-[14px]">
           ← Back to tools
         </Link>
       </AuthShell>
@@ -70,7 +70,7 @@ export default function Profile() {
       title="Your profile"
       subtitle="Manage your account. Your tool data is securely saved here and synced everywhere you sign in."
       footer={
-        <Link to="/tools" className="fx-prose-link">
+        <Link to="/tools/all" className="fx-prose-link">
           ← Back to tools
         </Link>
       }

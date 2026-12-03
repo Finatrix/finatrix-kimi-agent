@@ -4,7 +4,7 @@ import { PageHead, ToolFoot, MethodologyNote } from '../ui/common';
 import { Icon } from '../ui/Icon';
 import { MonthNav } from '../ui/MonthNav';
 import { useCurrency } from '../CurrencyContext';
-import { ymdLocal, ymLocal } from '../../lib/date';
+import { leadingBlanks, weekdaysFromStart, weekStartDay, ymdLocal, ymLocal } from '../../lib/date';
 import { currentMonth, monthLabel } from '../lib/month';
 import { getMonthEvents, type FinEvent, type FinEventType } from '../lib/calendar';
 import { calendarIcs, calendarOutflows } from '../lib/planningAutomation';
@@ -15,7 +15,8 @@ import { Disclosure } from '../ui/Disclosure';
 import { useOptionalToast } from '../ui/Toast';
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-const TYPE_LABEL: Record<FinEventType, string> = { bill: 'Recurring bill', invest: 'Investing SIP', goal: 'Goal maturity' };
+const WEEK_START = weekStartDay();
+const TYPE_LABEL: Record<FinEventType, string> = { bill: 'Recurring bill', invest: 'Monthly investing', goal: 'Goal maturity' };
 const TYPE_ACCENT: Record<FinEventType, string> = { bill: 'var(--orange)', invest: 'var(--blue)', goal: 'var(--green)' };
 
 /** A forward-looking window of months (1 back … 4 ahead) for navigation. */
@@ -85,7 +86,7 @@ export default function CalendarPage() {
   const daysInMonth = new Date(y, mo, 0).getDate();
 
   const cells: (number | null)[] = [
-    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: leadingBlanks(firstWeekday, WEEK_START) }, () => null),
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
 
@@ -127,7 +128,7 @@ export default function CalendarPage() {
       {/* Month grid */}
       <div className="card" style={{ marginBottom: 14 }} data-tour="calendar-grid">
         <div role="group" aria-label={`${monthLabel(selMonth)} calendar`} className="fx-cal-grid">
-          {WEEKDAYS.map((w) => (
+          {weekdaysFromStart(WEEKDAYS, WEEK_START).map((w) => (
             <div key={w} aria-hidden="true" className="fx-cal-dow">{w}</div>
           ))}
           {cells.map((day, i) => {

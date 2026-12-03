@@ -84,6 +84,12 @@ describe('ReminderPrompt', () => {
     vi.unstubAllGlobals();
   });
 
+  it('is there in the first frame in a browser, so the dashboard does not jump when it lands (m135)', () => {
+    render(<ReminderPrompt />);
+    // Synchronously: no await between the render and the query.
+    expect(screen.getByRole('complementary', { name: 'Daily reminders' })).toBeInTheDocument();
+  });
+
   it('asks about all three at once, and says when each one comes', async () => {
     render(<ReminderPrompt />);
     expect(await screen.findByText(/Up to three short notifications/)).toHaveTextContent(/8 am.*lunchtime.*8 pm/);

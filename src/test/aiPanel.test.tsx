@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent, within, cleanup, act } from '@testing-library/react';
 import { Markdown } from '../tools/ui/Markdown';
 import AiPanel from '../tools/ui/AiPanel';
+import { overlayEntryOnTop } from '../hooks/useCloseOnBack';
 import { CurrencyProvider } from '../tools/CurrencyContext';
 import { SUGGESTED_PROMPTS } from '../tools/ai/prompts';
 import { currentMonth } from '../tools/lib/month';
@@ -375,6 +376,18 @@ describe('AiPanel', () => {
     );
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('closes on Back instead of changing the page behind it (M42)', async () => {
+    const onClose = vi.fn();
+    render(
+      <CurrencyProvider>
+        <AiPanel id="fx-ai-panel" onClose={onClose} />
+      </CurrencyProvider>,
+    );
+    await waitFor(() => expect(overlayEntryOnTop()).toBe(true));
+    window.history.back();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it('sends on Enter and keeps Shift+Enter for a newline', async () => {

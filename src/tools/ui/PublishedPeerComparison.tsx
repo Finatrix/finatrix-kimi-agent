@@ -41,7 +41,7 @@ export function PublishedPeerComparison({ market }: { market: MarketPack }) {
     <RegionBar tour="peercompare-region" />
     <div className="card" data-tour="peercompare-reference">
       <label className="fl" htmlFor="pc-summary">Published reference</label>
-      <select className="fs" id="pc-summary" value={selected} onChange={(e) => { setSelected(e.target.value); setAmount(''); setConfirmed(false); setDefinitionChecked(false); setPeriodChecked(false); setParts(['', '']); setSecond(''); setResult(null); setError(''); }}>
+      <select className="fs" id="pc-summary" title={row.label} value={selected} onChange={(e) => { setSelected(e.target.value); setAmount(''); setConfirmed(false); setDefinitionChecked(false); setPeriodChecked(false); setParts(['', '']); setSecond(''); setResult(null); setError(''); }}>
         {summaries.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
       </select>
       <h2 style={{ fontSize: 22 }}>{money(row.value)}</h2>

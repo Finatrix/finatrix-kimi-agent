@@ -1,9 +1,18 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { reportError } from '../lib/errorReporting';
 import { isChunkLoadError, reloadIfBuildIsStale } from '../lib/chunkRecovery';
 
 interface Props {
   children: ReactNode;
+  /**
+   * `app` (the default) is the last resort at the root: it replaces the whole
+   * screen. `page` wraps one route's content inside a layout, so a crash there
+   * keeps the app bar, the tab bar and the way out, and says so in place (m126).
+   */
+  scope?: 'app' | 'page';
+  /** A page boundary clears itself when this changes (pass the pathname). */
+  resetKey?: string;
 }
 interface State {
   hasError: boolean;
@@ -33,6 +42,11 @@ export default class ErrorBoundary extends Component<Props, State> {
     return { hasError: true, chunk: isChunkLoadError(error) ? 'checking' : 'none' };
   }
 
+  componentDidUpdate(prev: Props) {
+    // Moving to another page leaves the crashed one behind.
+    if (this.state.hasError && prev.resetKey !== this.props.resetKey) this.setState({ hasError: false, chunk: 'none' });
+  }
+
   componentDidCatch(error: Error, info: ErrorInfo) {
     // Log for debugging (dev console only).
     console.error('Unhandled UI error:', error, info);
@@ -57,11 +71,17 @@ export default class ErrorBoundary extends Component<Props, State> {
     window.location.reload();
   };
 
+  /** A page boundary: render the page again, in place. */
+  private handleRetryPage = () => {
+    this.setState({ hasError: false, chunk: 'none' });
+  };
+
   render() {
     // Finding out whether a newer build explains it, or already reloading onto
     // one: show nothing rather than flash an error at someone who did nothing
     // wrong and whose page may be about to be replaced.
     if (this.state.hasError && this.state.chunk === 'checking') return null;
+    if (this.state.hasError && this.props.scope === 'page') return this.renderPageFallback();
     if (this.state.hasError && this.state.chunk === 'failed') {
       return (
         <div role="alert" aria-live="assertive" className="relative min-h-[100dvh] overflow-hidden bg-surface-base text-ink flex flex-col items-center justify-center px-6 text-center">
@@ -108,4 +128,37 @@ export default class ErrorBoundary extends Component<Props, State> {
     }
     return this.props.children;
   }
+
+  /** In the page's own space; the layout around it (app bar, tabs) stays usable. */
+  private renderPageFallback() {
+    const chunk = this.state.chunk === 'failed';
+    return (
+      <section role="alert" aria-live="assertive" className="mx-auto max-w-[480px] px-4 py-14 text-center text-ink">
+        <h1 className="text-[22px] font-medium tracking-[-0.01em] leading-snug">
+          {chunk ? 'This page didn\u2019t finish loading' : 'This page hit a problem'}
+        </h1>
+        <p className="mt-3 text-[15px] text-ink-2 leading-relaxed">
+          {chunk
+            ? 'That usually means the connection dropped. Your saved data is safe. Check your connection and try again.'
+            : 'Your saved data is safe. Try the page again, or use the menu to go somewhere else.'}
+        </p>
+        <button
+          type="button"
+          onClick={chunk ? this.handleRetryHere : this.handleRetryPage}
+          className="mt-6 min-h-[44px] text-[14px] text-[#0A0A0A] bg-[#D4AF37] hover:bg-[#F1C40F] px-5 py-3 rounded-full transition-colors font-medium"
+        >
+          Try again
+        </button>
+      </section>
+    );
+  }
+}
+
+/**
+ * A page-level boundary for a router outlet: a crash in one page is caught
+ * there, and going to another page clears it.
+ */
+export function PageErrorBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return <ErrorBoundary scope="page" resetKey={pathname}>{children}</ErrorBoundary>;
 }

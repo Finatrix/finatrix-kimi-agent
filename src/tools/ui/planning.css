@@ -20,6 +20,11 @@
 .fx-plan-stats dt { color: var(--ink2); font-size: 13px; }
 .fx-plan-stats dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
 .fx-plan-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+/* Links standing on their own (a row of actions, a closing "Compare …" link)
+   are targets, not text: 44px tall under a finger (m136). */
+@media (pointer: coarse) {
+  .fx-plan-actions > a:not([class]), .fx-planning div > a:not([class]) { display: inline-flex; align-items: center; min-height: 44px; }
+}
 .fx-plan-bills { list-style: none; padding: 0; margin: 16px 0; }
 .fx-plan-bills li { border-bottom: 1px solid var(--hair2); padding: 14px 0; }
 .fx-plan-bill { display: flex; justify-content: space-between; gap: 16px; overflow-wrap: anywhere; }

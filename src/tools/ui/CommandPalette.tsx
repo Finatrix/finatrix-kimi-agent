@@ -8,6 +8,7 @@ import { useCareersAccess } from '../../lib/careersAccess';
 import { useTheme } from '../../context/ThemeContext';
 import { useOptionalCurrency } from '../CurrencyContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { overlayEntryOnTop, useCloseOnBack } from '../../hooks/useCloseOnBack';
 import { track } from '../../lib/analytics';
 import { Icon } from './Icon';
 import { useOptionalToast } from './Toast';
@@ -87,6 +88,10 @@ export default function CommandPalette({
 
   useBodyScrollLock(true);
 
+  // On a touch screen there is no keyboard to hint at: no arrow keys, no Esc.
+  const [touch] = useState(() => typeof window.matchMedia === 'function'
+    && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+
   const { open: careersOpen } = useCareersAccess();
   const commands = useMemo(
     () => buildCommands({ signedIn: !!user, currency: currency?.code ?? null, theme, surface, careersOpen }),
@@ -123,9 +128,14 @@ export default function CommandPalette({
     onClose();
     const el = opener.current;
     requestAnimationFrame(() => {
-      if (el && document.contains(el)) el.focus?.();
+      // preventScroll: the opener sits in the sticky app bar, under the page's
+      // scroll padding, so a plain focus() scrolled the page up on every close.
+      if (el && document.contains(el)) el.focus?.({ preventScroll: true });
     });
   }, [onClose]);
+
+  // Back (browser, iPhone swipe, Android key) closes the palette, not the page.
+  useCloseOnBack(close);
 
   const run = useCallback(
     (cmd: Command) => {
@@ -135,10 +145,12 @@ export default function CommandPalette({
       const effect = cmd.effect;
       switch (effect.kind) {
         case 'navigate':
-          navigate(effect.to);
+          // Replace the palette's own history entry, so Back from the new page
+          // returns to the page the palette was opened on.
+          navigate(effect.to, { replace: overlayEntryOnTop() });
           break;
         case 'logSpend':
-          navigate(`/tools/expenses?add=${encodeURIComponent(effect.text)}`);
+          navigate(`/tools/expenses?add=${encodeURIComponent(effect.text)}`, { replace: overlayEntryOnTop() });
           break;
         case 'theme':
           setTheme(effect.theme);
@@ -255,7 +267,7 @@ export default function CommandPalette({
             onChange={(e) => { setQuery(e.target.value); setActive(0); }}
           />
           <button ref={closeRef} type="button" className="fx-cmdk-close" onClick={close}>
-            Esc
+            {touch ? 'Close' : 'Esc'}
           </button>
         </div>
 
@@ -291,11 +303,13 @@ export default function CommandPalette({
           )}
         </div>
 
-        <p className="fx-cmdk-foot">
-          <span><kbd>↑</kbd><kbd>↓</kbd> to move</span>
-          <span><kbd>↵</kbd> to open</span>
-          <span><kbd>Esc</kbd> to close</span>
-        </p>
+        {!touch && (
+          <p className="fx-cmdk-foot">
+            <span><kbd>↑</kbd><kbd>↓</kbd> to move</span>
+            <span><kbd>↵</kbd> to open</span>
+            <span><kbd>Esc</kbd> to close</span>
+          </p>
+        )}
         <p className="sr-only" role="status" aria-live="polite">
           {results.length === 0
             ? 'No results'
@@ -330,11 +344,13 @@ const STYLES = `
   border-bottom:1px solid var(--hair2);}
 .fx-cmdk-lead{color:var(--ink3);flex:0 0 auto;}
 .fx-cmdk-input{flex:1 1 auto;min-width:0;background:transparent;border:0;outline:none;
-  color:var(--ink);font:inherit;font-size:15px;padding:4px 0;}
+  color:var(--ink);font:inherit;font-size:max(15px, var(--field-min-fs));padding:4px 0;}
 .fx-cmdk-input::placeholder{color:var(--ink3);}
 .fx-cmdk-close{flex:0 0 auto;font-family:var(--mono,ui-monospace,monospace);font-size:11px;
   letter-spacing:.06em;color:var(--ink3);background:var(--fill-05);border:1px solid var(--hair2);
   border-radius:6px;padding:4px 8px;cursor:pointer;min-height:24px;}
+/* A finger needs the full 44px target; a mouse keeps the compact key-cap. */
+@media (pointer:coarse){.fx-cmdk-close{min-height:44px;min-width:44px;}}
 @media (hover: hover) and (pointer: fine){
 .fx-cmdk-close:hover{color:var(--ink);}}
 .fx-cmdk-close:focus-visible,.fx-cmdk-input:focus-visible{box-shadow:var(--ring-gold);border-radius:6px;}
