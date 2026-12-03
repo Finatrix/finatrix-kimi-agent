@@ -81,7 +81,16 @@ export default function Onboarding() {
   }
 
   const savingsPlain = plainAmount(form.savings);
-  const canContinue = step === 0 ? income > 0 : step === 1 ? (form.savings.trim() === '' || (savingsPlain !== '' && Number(savingsPlain) >= 0 && Number(savingsPlain) <= income)) : true;
+  // Why Continue is greyed out, said in words (m70) and linked to the button.
+  const incomeRaw = form.income.trim();
+  const incomePlain = plainAmount(incomeRaw);
+  const incomeProblem = incomeRaw === ''
+    ? 'Enter your monthly income to continue.'
+    : /[a-z]/i.test(incomeRaw) || incomePlain === ''
+      ? 'Enter income as a plain number, like 50,000. Letters and notation such as 1e9 aren’t accepted.'
+      : income > 0 ? '' : Number(incomePlain) > 1e12 ? 'That income is too large. Enter your monthly amount after tax.' : 'Income must be more than zero.';
+  const savingsProblem = 'Enter an amount from zero to your monthly income, or leave this blank.';
+  const canContinue = step === 0 ? incomeProblem === '' : step === 1 ? (form.savings.trim() === '' || (savingsPlain !== '' && Number(savingsPlain) >= 0 && Number(savingsPlain) <= income)) : true;
 
   return (
     <div className="fx-onb">
@@ -222,7 +231,11 @@ export default function Onboarding() {
         )}
       </div>
       {error && <p role="alert" style={{ maxWidth: 560, margin: '12px auto', color: 'var(--ink-2)' }}>{error}</p>}
-      {step === 1 && !canContinue && <p role="alert" style={{ textAlign: 'center', color: 'var(--ink-2)' }}>Enter an amount from zero to your monthly income, or leave this blank.</p>}
+      {step < 2 && !canContinue && (
+        <p id="onb-why" role={(step === 0 ? incomeRaw : form.savings.trim()) === '' ? undefined : 'alert'} style={{ textAlign: 'center', color: 'var(--ink-2)' }}>
+          {step === 0 ? incomeProblem : savingsProblem}
+        </p>
+      )}
       {step < INPUT_STEPS && <p style={{ textAlign: 'center', fontSize: 14, color: 'var(--ink-2)', margin: '4px 0 18px' }}>Need a hand? <Link to="/tools/dashboard?help=setup" className="fx-inline-link" style={{ color: 'var(--accent-text)' }}>Open setup help in chat</Link></p>}
 
       {/* Footer nav */}
@@ -241,6 +254,7 @@ export default function Onboarding() {
               type="button"
               className="fx-btn-gold fx-onb-next"
               disabled={!canContinue}
+              aria-describedby={step < 2 && !canContinue ? 'onb-why' : undefined}
               onClick={() => (step === 3 ? finish() : setStep((s) => s + 1))}
             >
               {step === 3 ? 'Finish' : 'Continue'}
