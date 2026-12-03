@@ -12,9 +12,9 @@ import { defineConfig, devices } from '@playwright/test';
  */
 /** The WebKit-only spec — see the `projects` note below. */
 const IOS_SPEC = /ios-webkit\.spec\.ts/;
-// The formula key bar is tapped for real in WebKit too: the bug it guards
-// (M7) was iPhone-only.
-const IOS_TOUCH_FLOWS = /keybar\.spec\.ts/;
+// The formula key bar and the phone shell (zoom, Back, tab bar) are tapped
+// for real in WebKit too: the bugs they guard (M7, M38) were iPhone-only.
+const IOS_TOUCH_FLOWS = /(?:keybar|shell-touch)\.spec\.ts/;
 // Run the shared create/edit/delete, persistence, validation, navigation and
 // market-selection journeys in WebKit too. Layout-only checks cannot catch
 // engine-specific failures in the flows people use to save their records.
