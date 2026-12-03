@@ -28,6 +28,7 @@ import AppearanceMenu from '../components/AppearanceMenu';
 import { CommandPaletteTrigger } from '../components/CommandPaletteTrigger';
 import { useCommandPalette } from '../hooks/useCommandPalette';
 import { CxIcon, type CxIconName } from './ui/icons';
+import { PageErrorBoundary } from '../components/ErrorBoundary';
 import '../tools/tools.css';
 import './careers.css';
 import './ui/cx.css';
@@ -148,7 +149,7 @@ export default function CareersLayout() {
               <CareersGate>
                 <CareersPaywallGate>
                   <CareersProvider>
-                    <Outlet />
+                    <PageErrorBoundary><Outlet /></PageErrorBoundary>
                   </CareersProvider>
                 </CareersPaywallGate>
               </CareersGate>

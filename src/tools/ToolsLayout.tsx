@@ -42,6 +42,7 @@ import WalkthroughGate from '../walkthrough/WalkthroughGate';
 import TourGate from '../tour/TourGate';
 import { TourPageButton } from '../tour/TourPageButton';
 import { INVITE_SLOT_ID } from '../components/InlineInvite';
+import { PageErrorBoundary } from '../components/ErrorBoundary';
 import './tools.css';
 
 // Lazy on purpose: the palette carries the whole command registry (including
@@ -557,7 +558,7 @@ export default function ToolsLayout() {
             {/* The tour's first-visit invitation renders here, in the page
                 flow, rather than floating over the content (tour/TourOffer). */}
             <div id={INVITE_SLOT_ID} />
-            {ready ? <Outlet /> : seedFailed ? (
+            {ready ? <PageErrorBoundary><Outlet /></PageErrorBoundary> : seedFailed ? (
               <section role="alert" className="card" style={{ marginTop: 24, padding: 24 }}>
                 <h1 style={{ fontSize: 20, marginBottom: 8 }}>Your saved data couldn’t be loaded</h1>
                 <p style={{ marginBottom: 16 }}>Check your connection and try again. Your saved account data has not been changed.</p>
