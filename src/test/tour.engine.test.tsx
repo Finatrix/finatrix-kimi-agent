@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { AuthProvider } from '../context/AuthContext';
@@ -169,6 +170,49 @@ describe('tour engine — spotlight', () => {
     expect(await screen.findByRole('dialog', { name: 'Demo tool tour' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   }, 15000);
+
+  it('shows the first step at once when the chapter\'s first plain target is absent (M41)', async () => {
+    // Expenses' first plain target (the review card) only exists when there is
+    // something to review. Waiting on that one target left a blank screen for
+    // the full first-step timeout, and the tour looked as if it had closed.
+    const chapter: TourChapter = { ...CHAPTER, steps: [step('absent'), step('a', { before: () => {} })] };
+    render(
+      <MemoryRouter initialEntries={['/tools/demo']}>
+        <AuthProvider>
+          <Routes><Route path="/tools/demo" element={<DemoPage />} /></Routes>
+          <TourRoot request={{ kind: 'chapter', id: 'demo', step: 'a' }} onClose={vi.fn()} chapters={[chapter]} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    const started = Date.now();
+    expect(await screen.findByRole('dialog', { name: 'Step a' }, { timeout: 2500 })).toBeInTheDocument();
+    expect(Date.now() - started).toBeLessThan(2500);
+  });
+
+  it('waits for the page, not the shell around it, before planning the steps (M41)', async () => {
+    // The app bar's anchors exist before the page mounts. Had they counted as
+    // "the page is here", the page's own steps would be planned out as missing.
+    function LatePage() {
+      const [shown, setShown] = useState(false);
+      useEffect(() => { const t = setTimeout(() => setShown(true), 300); return () => clearTimeout(t); }, []);
+      return shown ? <div data-tour="t-a">Real control A</div> : null;
+    }
+    const chapter: TourChapter = {
+      ...CHAPTER,
+      steps: [step('a'), { id: 'search', target: '[data-tour="shell-search"]', title: 'Step search', body: 'Search.' }],
+    };
+    render(
+      <MemoryRouter initialEntries={['/tools/demo']}>
+        <AuthProvider>
+          <button type="button" data-tour="shell-search">Search</button>
+          <Routes><Route path="/tools/demo" element={<LatePage />} /></Routes>
+          <TourRoot request={{ kind: 'chapter', id: 'demo', step: 'a' }} onClose={vi.fn()} chapters={[chapter]} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    const first = await screen.findByRole('dialog', { name: 'Step a' }, { timeout: 2500 });
+    expect(first.textContent).toContain('/ 02');
+  });
 
   it('opens on the intro scene and goes to the steps from there', async () => {
     renderTour(vi.fn(), { kind: 'chapter', id: 'demo' });

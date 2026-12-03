@@ -245,7 +245,11 @@ describe('scroll offset (CSS contract)', () => {
    * introducing a second mechanism.
    */
   it('lets the tools shell override the same token', () => {
-    expect(read('src/tools/tools.css')).toMatch(/html:has\(\.fx-tools\)\s*\{\s*--scroll-offset:/);
+    // The shell root only: a token-scope root (`.fx-tools.fx-scope`, used by
+    // portals and by the tab bar on Learn and Profile) has none of the shell's
+    // sticky bars, so it must not change the offset of the page it sits on.
+    expect(read('src/tools/tools.css')).toMatch(/html:has\(\.fx-tools:not\(\.fx-scope\)\)\s*\{\s*--scroll-offset:/);
+    expect(read('src/tools/tools.css')).not.toMatch(/html:has\(\.fx-tools\)\s*\{\s*--scroll-offset:/);
   });
 });
 

@@ -216,14 +216,23 @@ export default function TransactionModal({
       return { trip: aheadTrip, ctx: editingCtx ?? ctx, defaults: { ctx, paidInTrip: false, tripId: aheadTrip.id } };
     }
     const trip = editingTrip ?? datedTrip;
-    const defaults = tripDefaults(trip, selectedCategory, draft.recurring);
+    const defaults = tripDefaults(trip, selectedCategory, draft.recurring, cats);
     return { trip, ctx: editingCtx ?? defaults.ctx, defaults };
-  }, [editing, editingTrip, datedTrip, aheadTrip, aheadOn, draft.recurring, selectedCategory]);
+  }, [editing, editingTrip, datedTrip, aheadTrip, aheadOn, draft.recurring, selectedCategory, cats]);
   const { trip, ctx } = travel;
   const [currencyPick, setCurrencyPick] = useState<'trip' | 'home' | null>(
     editing ? (editing.fxAmount != null ? 'trip' : 'home') : null,
   );
   const paidInTrip = entryCurrency(travel, currencyPick).paidInTrip && !toGroup;
+  /*
+   * "Add to ‹trip›": whether a spend dated inside a trip counts towards it.
+   * Everyday costs (rent, bills, savings...) start unticked and the person's
+   * tick wins. An edit keeps the tag the spend already had, so saved data is
+   * never re-tagged. A booked-ahead spend has its own tick above.
+   */
+  const tagTrip = aheadTrip ? null : trip;
+  const [tagPick, setTagPick] = useState<boolean | null>(editing ? !!editing.tripId : null);
+  const tripTagged = !!tagTrip && (tagPick ?? travel.defaults.tripId !== null);
   /*
    * "Charged a different amount?" The bank's home figure from the statement,
    * kept with the foreign amount; the rate saved is the one it implies
@@ -418,8 +427,12 @@ export default function TransactionModal({
     const nowIso = new Date().toISOString();
     const created = editing?.createdAt ?? nowIso;
     const editCount = editing && !copy ? (editing.editCount ?? 0) + 1 : 0;
+    const entry = entryCurrency(travel, currencyPick);
+    // Out of any trip now, a spend keeps the tag it was saved with (its trip may be deleted).
+    const tripId = tagTrip ? (tripTagged ? tagTrip.id : null)
+      : entry.tripId ?? (aheadTrip ? null : editing?.tripId ?? null);
     const money = spendMoney(formulaSignedAmount(draft.amount), {
-      ctx: travel.ctx, ...entryCurrency(travel, currencyPick), paymentMethod: draft.paymentMethod,
+      ctx: travel.ctx, ...entry, tripId, paymentMethod: draft.paymentMethod,
     });
     return {
       id: editing ? editing.id : genExpenseId(),
@@ -436,7 +449,7 @@ export default function TransactionModal({
       updatedAt: nowIso,
       ...(editCount > 0 ? { editCount } : {}),
     };
-  }, [draft, editing, copy, selectedCategory, travel, currencyPick, chargedValue]);
+  }, [draft, editing, copy, selectedCategory, travel, currencyPick, chargedValue, tagTrip, tripTagged, aheadTrip]);
 
   const submit = useCallback(() => {
     setSubmitted(true);
@@ -841,6 +854,22 @@ export default function TransactionModal({
                   <span>
                     Part of the {tripLabel(aheadTrip)} trip
                     <span className="note"> · starts {fmtTripDay(aheadTrip.start)}</span>
+                  </span>
+                </label>
+              )}
+              {tagTrip && !toGroup && (
+                <label className="fx-checkrow fx-tx-ahead">
+                  <input
+                    type="checkbox"
+                    className="fx-check"
+                    checked={tripTagged}
+                    onChange={(e) => setTagPick(e.target.checked)}
+                  />
+                  <span>
+                    Add to {tripLabel(tagTrip)}
+                    <span className="note">
+                      {tripTagged ? ' · counts in the trip total' : ' · left out of the trip total'}
+                    </span>
                   </span>
                 </label>
               )}

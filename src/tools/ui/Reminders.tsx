@@ -5,7 +5,7 @@ import {
   REMINDER_KEY, loadReminderPrefs, saveReminderPrefs, type ReminderPrefs,
 } from '../lib/reminders';
 import {
-  reminderPermission, requestReminderPermission, type ReminderPermission,
+  reminderPermission, requestReminderPermission, webReminderPermission, type ReminderPermission,
 } from '../lib/reminderSync';
 import { Toggle } from './Toggle';
 
@@ -226,8 +226,10 @@ function BrowserRemindersCard() {
 export function ReminderPrompt() {
   const [prefs, update] = useReminderPrefs();
   const [message, setMessage] = useState('');
-  const [permission, setPermission] = useState<ReminderPermission | null>(null);
   const native = isNativeApp();
+  // Known at once in a browser, so the card is there in the first frame rather
+  // than pushing the dashboard down a moment later (m135). The apps must ask.
+  const [permission, setPermission] = useState<ReminderPermission | null>(() => (native ? null : webReminderPermission()));
 
   useEffect(() => {
     let live = true;

@@ -5,6 +5,7 @@ import { AuthProvider } from '../context/AuthContext';
 import { ThemeProvider } from '../context/ThemeContext';
 import { CurrencyProvider } from '../tools/CurrencyContext';
 import CommandPalette from '../tools/ui/CommandPalette';
+import { overlayEntryOnTop } from '../hooks/useCloseOnBack';
 
 /** Reports the live URL so a command's navigation can be asserted on. */
 function Here() {
@@ -168,6 +169,29 @@ describe('CommandPalette', () => {
     const overlay = screen.getByRole('dialog').parentElement!;
     fireEvent.mouseDown(overlay);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes on Back instead of changing the page behind it (M42)', async () => {
+    const onClose = vi.fn();
+    renderPalette(onClose);
+    // The previous test's palette is still taking its own entry off; a person
+    // cannot press Back within the same few milliseconds.
+    await waitFor(() => expect(overlayEntryOnTop()).toBe(true));
+    window.history.back();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(here()).toBe('/tools/budget');
+  });
+
+  it('shows no keyboard hints on a touch screen (m130)', () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...real(query), matches: /pointer: coarse/.test(query) })) as typeof window.matchMedia;
+    try {
+      renderPalette();
+      expect(screen.queryByText(/to move|to close/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    } finally {
+      window.matchMedia = real;
+    }
   });
 
   it('stays open when the click lands inside the panel', () => {

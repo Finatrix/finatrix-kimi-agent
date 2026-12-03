@@ -255,6 +255,7 @@ export default function ToolEducation({ toolId }: { toolId: ToolId }) {
         <span>Educational tool, not financial advice.</span>
         <Link to="/help" className="fx-footer-link">Help Centre</Link>
         <Link to="/faq" className="fx-footer-link">FAQ</Link>
+        <Link to="/privacy" className="fx-footer-link">Privacy</Link>
         <Link to="/terms" className="fx-footer-link">Terms</Link>
       </p>
     </div>

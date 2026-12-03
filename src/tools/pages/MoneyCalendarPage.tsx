@@ -5,7 +5,7 @@ import { Icon } from '../ui/Icon';
 import { AmountInput } from '../ui/AmountInput';
 import { useCurrency } from '../CurrencyContext';
 import { useOptionalToast } from '../ui/Toast';
-import { ymdLocal, ymLocal } from '../../lib/date';
+import { leadingBlanks, weekdaysFromStart, weekStartDay, ymdLocal, ymLocal } from '../../lib/date';
 import { monthLabel } from '../lib/month';
 import { loadExpenses } from '../lib/expense';
 import { plainAmount } from '../lib/formula';
@@ -17,6 +17,7 @@ import {
 } from '../lib/moneyCalendar';
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const WEEK_START = weekStartDay();
 const KIND_ACCENT: Record<FlowKind, string> = { salary: 'var(--green)', bill: 'var(--orange)', saving: 'var(--blue)' };
 const KIND_LABEL: Record<FlowKind, string> = { salary: 'Salary in', bill: 'Bill or subscription', saving: 'Saving or investing' };
 
@@ -94,7 +95,7 @@ export default function MoneyCalendarPage() {
     const plain = plainAmount(balanceDraft);
     const value = Number(plain);
     if (plain === '' || !Number.isFinite(value)) {
-      notify('Type your balance as a number, for example 42000.', 'error');
+      notify('Type your balance as a number,.', 'error');
       return;
     }
     update({ ...loadMoneyCalPrefs(), balance: Math.round(value * 100) / 100, asOf: ymdLocal(new Date()) });
@@ -142,7 +143,7 @@ export default function MoneyCalendarPage() {
   const firstWeekday = new Date(y, mo - 1, 1).getDay();
   const daysInMonth = new Date(y, mo, 0).getDate();
   const cells: (number | null)[] = [
-    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: leadingBlanks(firstWeekday, WEEK_START) }, () => null),
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
 
@@ -217,7 +218,7 @@ export default function MoneyCalendarPage() {
           <div style={{ flex: '1 1 180px' }}>
             <label className="fl" htmlFor="mc-balance">Balance in your account today</label>
             <AmountInput id="mc-balance" className="fi" value={balanceDraft} onChange={setBalanceDraft} sym={sym}
-              placeholder={prefs.balance !== null ? String(prefs.balance) : 'e.g. 42000'} describedBy="mc-balance-note" />
+              placeholder={prefs.balance !== null ? String(prefs.balance) : 'Your balance today'} describedBy="mc-balance-note" />
           </div>
           <button type="submit" className="btn btn-sm" disabled={!balanceDraft.trim()}>{prefs.balance !== null ? 'Update balance' : 'Save balance'}</button>
           {prefs.balance !== null && (
@@ -248,7 +249,7 @@ export default function MoneyCalendarPage() {
             <AmountInput id="mc-salary" className="fi" sym={sym} describedBy="mc-salary-note"
               value={salaryDraft ?? (prefs.salary !== null ? String(prefs.salary) : '')}
               onChange={setSalaryDraft}
-              placeholder={budgetIncome ? String(Math.round(budgetIncome)) : 'e.g. 60000'} />
+              placeholder={budgetIncome ? String(Math.round(budgetIncome)) : 'Your monthly income'} />
           </div>
           <button type="submit" className="btn btn-ghost btn-sm" disabled={salaryDraft === null}>Save pay</button>
         </form>
@@ -301,7 +302,7 @@ export default function MoneyCalendarPage() {
               ))}
             </div>
             <div role="group" aria-label={`${monthLabel(viewMonth)}, estimated balance by day`} className="fx-mc-grid">
-              {WEEKDAYS.map((w) => <div key={w} aria-hidden="true" className="fx-mc-dow">{w}</div>)}
+              {weekdaysFromStart(WEEKDAYS, WEEK_START).map((w) => <div key={w} aria-hidden="true" className="fx-mc-dow">{w}</div>)}
               {cells.map((n, i) => {
                 if (n === null) return <div key={`b${i}`} className="fx-mc-cell empty" aria-hidden="true" />;
                 const date = `${viewMonth}-${String(n).padStart(2, '0')}`;

@@ -583,6 +583,7 @@ function DashStyles() {
     <style>{`
       .fx-dash-sections { display: flex; gap: 10px 24px; flex-wrap: wrap; margin: 20px 0; }
       .fx-dash-sections a { padding: 6px 0; min-height: 32px; color: var(--accent-text); text-decoration: underline; text-underline-offset: 5px; font-size: 13px; }
+      @media (pointer: coarse) { .fx-dash-sections a { display: inline-flex; align-items: center; min-height: 44px; } }
       .fx-dash-library summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink2); min-height: 24px; }
       .fx-dash-hero { padding: 24px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; align-items: center; }
       .fx-dash-hero-main { display: flex; gap: 22px; align-items: center; min-width: 0; }

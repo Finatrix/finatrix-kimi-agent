@@ -146,7 +146,7 @@ export function CoverLetterModal({
           <>
             <textarea
               className="fi"
-              style={{ minHeight: 320, lineHeight: 1.6, fontSize: 14, resize: 'vertical' }}
+              style={{ minHeight: 320, lineHeight: 1.6, fontSize: 'max(14px, var(--field-min-fs))', resize: 'vertical' }}
               value={text}
               onChange={(e) => setText(e.target.value)}
               aria-label="Cover letter text"
