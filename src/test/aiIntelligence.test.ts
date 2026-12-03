@@ -151,6 +151,31 @@ describe('instant financial intelligence', () => {
       expect(result.grounding!.tilesWithheld).toBe(2);
     }
   });
+
+  it('checks the figures in an answer that calls itself general (M25)', async () => {
+    transport.mockResolvedValue({ ok: true, model: 'test', content: JSON.stringify({
+      mode: 'general',
+      headline: 'Budgets work best when they are simple.',
+      answer: '- You spent ₹9,999 on groceries.\n- Groceries are 37% of your spending.',
+    }) });
+    const result = await ask({ ...input(), question: 'How should I budget?' });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.mode).toBe('general');
+      expect(result.confidence).toBeNull();
+      expect(result.grounding).toMatchObject({ checked: 2, unmatched: ['₹9,999', '37%'] });
+    }
+  });
+
+  it('does not flag a general answer’s rules of thumb and rates (M25, M26)', async () => {
+    transport.mockResolvedValue({ ok: true, model: 'test', content: JSON.stringify({
+      mode: 'general',
+      answer: '- The 50/30/20 rule splits income into needs, wants and savings.\n- At 8% a year, money roughly doubles in 9 years.',
+    }) });
+    const result = await ask({ ...input(), question: 'How should I budget?' });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.grounding).toBeNull();
+  });
 });
 
 describe('real-account empty-month regressions', () => {

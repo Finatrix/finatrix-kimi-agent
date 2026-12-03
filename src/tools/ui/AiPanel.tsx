@@ -910,11 +910,11 @@ function GroundingNote({ report }: { report: GroundingReport }) {
       {report.checked > 0 && (report.unmatched.length === 0
         ? <>
             <Icon name="check" size={12} aria-hidden="true" />
-            {' '}{report.checked === 1 ? 'The amount here traces' : `All ${report.checked} amounts trace`} to your records
+            {' '}{report.checked === 1 ? 'The figure here traces' : `All ${report.checked} figures trace`} to your records
             {report.workedOut > 0 ? `, ${report.workedOut} worked out from them with the working shown.` : '.'}
           </>
         : <>
-            {traced} of {report.checked} amounts trace to your records. Not in them: {list}.
+            {traced} of {report.checked} figures trace to your records. Not in them: {list}.
             {' '}Treat {report.unmatched.length === 1 ? 'it' : 'those'} as a suggestion or estimate, not your data.
           </>)}
       {report.chartWithheld && <> A chart was left out because its values could not be verified against their cited records.</>}
