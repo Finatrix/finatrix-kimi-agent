@@ -7,6 +7,8 @@ import {
   addDays, daysInclusive, defaultHomeCats, fmtRate, fmtTripDay, genTripId, overlappingTrip, rateWithFee,
   tripLabel, tripRateFor, type Trip,
 } from '../lib/trips';
+import { plainRate } from '../lib/formula';
+import { AmountInput } from '../ui/AmountInput';
 import { FxAttribution } from '../ui/FxNote';
 import { MoneyField, PercentField } from '../ui/MoneyField';
 import { ToolSheet } from '../ui/ToolSheet';
@@ -83,7 +85,9 @@ export function TripSheet({
     void ratesTick;
     return currency && !domestic ? tripRateFor(currency, homeCode, effectiveRates()) : null;
   }, [currency, domestic, homeCode, ratesTick]);
-  const typedRate = Number(rateText);
+  // A sum works here too ("1/190" for a rate quoted the other way round), and
+  // keeps a rate's precision rather than rounding it to the cent.
+  const typedRate = Number(plainRate(rateText));
   const rate = domestic ? 1 : manualRate ? (Number.isFinite(typedRate) && typedRate > 0 ? typedRate : null) : autoRate;
   const fee = Number(feeText) > 0 ? Number(feeText) : undefined;
   const live = loadLiveRates();
@@ -314,23 +318,19 @@ export function TripSheet({
             ) : manualRate || autoRate === null ? (
               <>
                 <label className="fl" htmlFor="trip-rate">1 {currency} in {homeCode}</label>
-                <input
+                <AmountInput
                   id="trip-rate"
-                  className="fi"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
+                  kind="rate"
+                  sym={homeSym}
                   value={rateText}
                   placeholder={autoRate !== null ? fmtRate(autoRate) : 'e.g. 24.15'}
-                  onChange={(e) => {
-                    const raw = e.target.value.trim();
-                    if (raw === '' || /^\d*\.?\d*$/.test(raw)) {
-                      setRateText(raw);
-                      setManualRate(true);
-                    }
+                  onChange={(v) => {
+                    setRateText(v);
+                    setManualRate(true);
                   }}
-                  aria-invalid={!!errors.rate}
-                  aria-describedby={`trip-rate-help${errors.rate ? ' trip-rate-err' : ''}`}
+                  invalid={!!errors.rate}
+                  errorId={errors.rate ? 'trip-rate-err' : undefined}
+                  describedBy="trip-rate-help"
                 />
                 <p id="trip-rate-help" className="note fx-trip-hint">
                   {autoRate === null

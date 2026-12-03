@@ -4,6 +4,9 @@ import {
   BASELINE_RATES, convert, effectiveRates, hasRate, isStale,
   loadLiveRates, loadRateOverrides, ratesAreLive, ratesAsOf, ratesDateLabel, saveRateOverride,
 } from '../lib/fx';
+import { currencySym } from '../lib/format';
+import { plainRate } from '../lib/formula';
+import { AmountInput } from './AmountInput';
 
 /**
  * The credit the live source's terms require wherever its rates are used.
@@ -120,16 +123,12 @@ export function FxNote({ displayCode, currencies }: { displayCode: string; curre
                 <label className="fl" htmlFor={id}>
                   {`1 ${c} in ${displayCode}`}
                 </label>
-                <input
+                <RateOverrideField
                   id={id}
-                  className="fi fi-sm"
-                  type="text"
-                  inputMode="decimal"
-                  defaultValue={one ? String(Number(one.toFixed(6))) : ''}
-                  aria-describedby={`${id}-help`}
-                  onBlur={(e) => {
-                    const typed = Number(e.target.value);
-                    if (!Number.isFinite(typed) || typed <= 0) {
+                  initial={one ? String(Number(one.toFixed(6))) : ''}
+                  sym={currencySym(displayCode)}
+                  onSave={(typed) => {
+                    if (typed === null) {
                       saveRateOverride(c, null);
                     } else {
                       // The table stores units per USD; the user types the rate
@@ -153,5 +152,50 @@ export function FxNote({ displayCode, currencies }: { displayCode: string; curre
         </div>
       )}
     </aside>
+  );
+}
+
+/**
+ * One currency's own rate. Takes a sum like every other number box ("1/83.2"),
+ * kept at a rate's precision. Clearing the field goes back to the live or
+ * built-in rate. Anything else that is not a rate above 0 leaves the last good
+ * one in place and says why, where it used to clear it without a word (m63).
+ */
+function RateOverrideField({ id, initial, sym, onSave }: {
+  id: string;
+  initial: string;
+  sym: string;
+  /** The typed rate, or null to go back to the live or built-in one. */
+  onSave: (typed: number | null) => void;
+}) {
+  const [text, setText] = useState(initial);
+  const [notPositive, setNotPositive] = useState(false);
+  const errId = `${id}-err`;
+  return (
+    <>
+      <AmountInput
+        id={id}
+        className="fi fi-sm"
+        kind="rate"
+        sym={sym}
+        placeholder=""
+        value={text}
+        onChange={(v) => { setText(v); setNotPositive(false); }}
+        invalid={notPositive}
+        errorId={notPositive ? errId : undefined}
+        describedBy={`${id}-help`}
+        onBlur={() => {
+          const raw = text.trim();
+          if (!raw) { onSave(null); return; }
+          const resolved = plainRate(raw);
+          // Unreadable: AmountInput says what is wrong, and the saved rate stays.
+          if (resolved === '') return;
+          const typed = Number(resolved);
+          if (!(typed > 0)) { setNotPositive(true); return; }
+          onSave(typed);
+        }}
+      />
+      {notPositive && <p id={errId} className="fx-amt-hint is-bad" role="alert">A rate must be more than 0.</p>}
+    </>
   );
 }

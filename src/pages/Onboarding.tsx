@@ -6,6 +6,8 @@ import { loadMarket, MARKET_LIST, isMarketId, type MarketId } from '../tools/lib
 import { seedOnboarding } from '../tools/lib/onboarding';
 import { Wordmark } from '../components/Wordmark';
 import AppearanceMenu from '../components/AppearanceMenu';
+import { AmountInput } from '../tools/ui/AmountInput';
+import { plainAmount } from '../tools/lib/formula';
 
 /**
  * First-run onboarding — a calm, ~60-second setup that POPULATES the dashboard.
@@ -26,8 +28,10 @@ interface Form {
   goalYears: string;
 }
 
+// Through the shared amount grammar (lib/formula): "50,000", "₹1,50,000" and
+// "40000+5000" all read; "1,5" is refused rather than read as 15.
 const num = (v: string) => {
-  const n = Number(String(v ?? '').replace(/,/g, '').trim());
+  const n = Number(plainAmount(String(v ?? '')));
   return Number.isFinite(n) && n >= 0 && n <= 1e12 ? n : 0;
 };
 
@@ -76,7 +80,8 @@ export default function Onboarding() {
     setStep(4);
   }
 
-  const canContinue = step === 0 ? income > 0 : step === 1 ? (form.savings.trim() === '' || (/^[\d,]+(?:\.\d+)?$/.test(form.savings.trim()) && Number(form.savings.replace(/,/g, '')) <= income)) : true;
+  const savingsPlain = plainAmount(form.savings);
+  const canContinue = step === 0 ? income > 0 : step === 1 ? (form.savings.trim() === '' || (savingsPlain !== '' && Number(savingsPlain) >= 0 && Number(savingsPlain) <= income)) : true;
 
   return (
     <div className="fx-onb">
@@ -113,15 +118,16 @@ export default function Onboarding() {
               <span>Monthly income (after tax)</span>
               <div className="fx-onb-amount">
                 <span className="fx-onb-sym">{sym}</span>
-                <input
-                  ref={firstFieldRef}
-                  inputMode="numeric"
-                  autoComplete="off"
+                <AmountInput
+                  id="onb-income"
+                  className=""
+                  sym={sym}
+                  inputRef={firstFieldRef}
                   placeholder="50,000"
                   value={form.income}
-                  onChange={(e) => set({ income: e.target.value })}
+                  onChange={(v) => set({ income: v })}
                   onKeyDown={(e) => { if (e.key === 'Enter' && canContinue) setStep(1); }}
-                  aria-describedby="onb-cur"
+                  describedBy="onb-cur"
                 />
                 <select id="onb-cur" aria-label="Currency" value={form.code} onChange={(e) => set({ code: e.target.value })}>
                   {CURRENCY_CODES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -142,13 +148,14 @@ export default function Onboarding() {
               <span>Planned monthly emergency savings</span>
               <div className="fx-onb-amount">
                 <span className="fx-onb-sym">{sym}</span>
-                <input
-                  ref={firstFieldRef}
-                  inputMode="numeric"
-                  autoComplete="off"
+                <AmountInput
+                  id="onb-savings"
+                  className=""
+                  sym={sym}
+                  inputRef={firstFieldRef}
                   placeholder={income > 0 ? String(Math.round(income * 0.2)) : '10,000'}
                   value={form.savings}
-                  onChange={(e) => set({ savings: e.target.value })}
+                  onChange={(v) => set({ savings: v })}
                   onKeyDown={(e) => { if (e.key === 'Enter' && canContinue) setStep(2); }}
                 />
               </div>
@@ -186,7 +193,7 @@ export default function Onboarding() {
                 <span>Target amount</span>
                 <div className="fx-onb-amount sm">
                   <span className="fx-onb-sym">{sym}</span>
-                  <input inputMode="numeric" autoComplete="off" placeholder="20,00,000" value={form.goalTarget} onChange={(e) => set({ goalTarget: e.target.value })} />
+                  <AmountInput id="onb-goal-target" className="" sym={sym} placeholder="20,00,000" value={form.goalTarget} onChange={(v) => set({ goalTarget: v })} />
                 </div>
               </label>
               <label className="fx-onb-field" style={{ maxWidth: 130 }}>
@@ -279,6 +286,9 @@ function OnbStyles() {
       .fx-onb-amount.sm .fx-onb-sym { font-size: 16px; }
       .fx-onb-amount input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 26px; font-weight: 700; letter-spacing: -.02em; padding: 10px 6px; font-family: inherit; }
       .fx-onb-amount.sm input { font-size: 18px; padding: 9px 4px; }
+      .fx-onb-amount { flex-wrap: wrap; }
+      .fx-onb-amount .fx-amt-hint { order: 1; flex: 0 0 100%; margin: 0 0 6px; padding: 0 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+      .fx-onb-amount .fx-amt-hint.is-bad { color: var(--red, #d70015); }
       .fx-onb-amount select { border: 0; background: var(--surface-2); color: var(--ink-2); font-size: max(13px, var(--field-min-fs)); font-weight: 600; border-radius: 12px; padding: 8px 8px; cursor: pointer; font-family: inherit; }
       @media (pointer: coarse) { .fx-onb-amount select { min-height: 44px; } }
       .fx-onb-text { width: 100%; border: 1px solid var(--hairline); background: var(--tile-bg); border-radius: 14px; padding: 14px 16px; color: var(--ink); font-size: 16px; font-family: inherit; outline: none; transition: border-color .2s ease, box-shadow .2s ease; }
