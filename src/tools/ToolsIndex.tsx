@@ -26,5 +26,13 @@ export default function ToolsIndex() {
     target = ids.includes(last) ? last : 'dashboard';
   }
 
-  return <Navigate to={`/tools/${target}`} replace />;
+  // The redirect renders nothing for a frame or two while the page it names
+  // loads. Holding the page's space keeps the shell's footer row below the
+  // fold meanwhile, instead of flashing up under the app bar (m135).
+  return (
+    <>
+      <Navigate to={`/tools/${target}`} replace />
+      <div style={{ minHeight: '100svh' }} aria-hidden="true" />
+    </>
+  );
 }

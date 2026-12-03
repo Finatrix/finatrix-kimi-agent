@@ -242,7 +242,7 @@ function MarketReviewNote() {
 
 function ToolSkeleton() {
   return (
-    <div style={{ minHeight: '50svh', paddingTop: 18 }} role="status" aria-label="Loading your data">
+    <div style={{ minHeight: '100svh', paddingTop: 18 }} role="status" aria-label="Loading your data">
       <div className="dash-grid" style={{ marginBottom: 16 }} aria-hidden="true">
         {[0, 1, 2, 3].map((i) => (
           <div className="card" key={i} style={{ marginBottom: 0, padding: 18 }}>
@@ -558,7 +558,10 @@ export default function ToolsLayout() {
             {/* The tour's first-visit invitation renders here, in the page
                 flow, rather than floating over the content (tour/TourOffer). */}
             <div id={INVITE_SLOT_ID} />
-            {ready ? <PageErrorBoundary><Outlet /></PageErrorBoundary> : seedFailed ? (
+            {/* A page still loading keeps the shell and holds its space with the
+                skeleton, rather than suspending the whole app or leaving the
+                footer row to jump down when it arrives (m135). */}
+            {ready ? <PageErrorBoundary><Suspense fallback={<ToolSkeleton />}><Outlet /></Suspense></PageErrorBoundary> : seedFailed ? (
               <section role="alert" className="card" style={{ marginTop: 24, padding: 24 }}>
                 <h1 style={{ fontSize: 20, marginBottom: 8 }}>Your saved data couldn’t be loaded</h1>
                 <p style={{ marginBottom: 16 }}>Check your connection and try again. Your saved account data has not been changed.</p>
