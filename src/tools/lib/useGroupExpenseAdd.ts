@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   groupAmount, groupCategoryValue, groupChoicesForExpense, groupNote, loadGroupsCache, loadOutbox, type GroupChoice,
 } from './groups';
@@ -24,11 +24,18 @@ export function reportRefused(result: FlushResult, notify: Notify): void {
  * adding a spend to one through the offline queue. The Supabase client loads
  * only for someone who has used groups on this device.
  */
-export function useGroupExpenseAdd(notify: Notify): {
+export function useGroupExpenseAdd(notify: Notify, onLedgerChanged?: () => void): {
   choices: GroupChoice[];
   save: (groupId: string, entry: GroupEntry) => Promise<boolean>;
 } {
   const [choices, setChoices] = useState<GroupChoice[]>(groupChoicesForExpense);
+  // The tracker re-reads its list when a group's share lands in it.
+  const changed = useRef(onLedgerChanged);
+  changed.current = onLedgerChanged;
+  const catchUpShares = useCallback(
+    () => import('./groupShareSync').then((m) => m.catchUpGroupShares()).then((did) => { if (did) changed.current?.(); }).catch(() => {}),
+    [],
+  );
 
   useEffect(() => {
     if (!loadGroupsCache() && loadOutbox().length === 0) return;
@@ -37,7 +44,7 @@ export function useGroupExpenseAdd(notify: Notify): {
       .then((api) => api.flushGroupOutbox())
       .then((result) => { if (live) reportRefused(result, notify); })
       .catch(() => {});
-    const catchUp = () => void import('./groupShareSync').then((m) => m.catchUpGroupShares()).catch(() => {});
+    const catchUp = () => void catchUpShares();
     flush();
     void import('./groupsApi')
       .then((api) => api.fetchMyGroups())
@@ -48,7 +55,7 @@ export function useGroupExpenseAdd(notify: Notify): {
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisible);
     return () => { live = false; window.removeEventListener('online', onOnline); document.removeEventListener('visibilitychange', onVisible); };
-  }, [notify]);
+  }, [notify, catchUpShares]);
 
   const save = useCallback(async (groupId: string, entry: GroupEntry) => {
     const group = groupChoicesForExpense().find((g) => g.id === groupId);
@@ -71,7 +78,7 @@ export function useGroupExpenseAdd(notify: Notify): {
         ...(group.splitCosts && entry.split ? { split_rule: entry.split.rule, shares: entry.split.shares } : {}),
       });
       // Your share lands in the tracker once the group has it (right away when online).
-      void api.flushGroupOutbox().then(() => import('./groupShareSync')).then((m) => m.catchUpGroupShares()).catch(() => {});
+      void api.flushGroupOutbox().then(() => catchUpShares()).catch(() => {});
       const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
       notify(offline
         ? `Saved on this phone. It goes to ${group.name} when you're back online.`
@@ -81,7 +88,7 @@ export function useGroupExpenseAdd(notify: Notify): {
       notify('That group expense could not be saved on this phone. Please try again.', 'error');
       return false;
     }
-  }, [notify]);
+  }, [notify, catchUpShares]);
 
   return { choices, save };
 }

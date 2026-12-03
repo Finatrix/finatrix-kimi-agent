@@ -23,6 +23,7 @@ import {
   type ExpenseExport,
 } from '../lib/exporters';
 import { currentMonth, monthLabel, nextMonthUnclamped, prevMonth } from '../lib/month';
+import { GROUPS_PATH } from '../../lib/groupCode';
 import { getJSON, setJSON, onLocalWrite, store } from '../lib/storage';
 import { amountsHidden } from '../lib/hideAmounts';
 import { reloadIfBuildIsStale } from '../../lib/chunkRecovery';
@@ -581,7 +582,7 @@ export default function ExpensePage() {
   };
 
   const openEdit = (item: ExpenseItem) => { setEditing(item); setModalOpen(true); };
-  const openAdd = () => { setEditing(null); setAddToGroup(undefined); setModalOpen(true); };
+  const openAdd = () => { setEditing(null); setAddToGroup(undefined); cameFromGroup.current = null; setModalOpen(true); };
 
   /**
    * A spend handed over from the ⌘K palette as `?add=<line>`.
@@ -625,14 +626,17 @@ export default function ExpensePage() {
    * and `?group=<id>` (a group's own "Add an expense") opens it preselected.
    * Personal stays the default, and `saveTransaction` is unchanged.
    */
-  const groupAdd = useGroupExpenseAdd(notify);
+  const groupAdd = useGroupExpenseAdd(notify, () => setItems(loadExpenses()));
   const [addToGroup, setAddToGroup] = useState<string | undefined>();
+  // Set when the add form was opened from a group's own "Add an expense", so saving returns there.
+  const cameFromGroup = useRef<string | null>(null);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const groupId = params.get('group');
     if (!groupId) return;
     setEditing(null);
     setAddToGroup(groupId);
+    cameFromGroup.current = groupId;
     setModalOpen(true);
     params.delete('group');
     const q = params.toString();
@@ -644,6 +648,10 @@ export default function ExpensePage() {
       haptic('success');
       setModalOpen(false);
       setEditing(null);
+      if (cameFromGroup.current === groupId) {
+        cameFromGroup.current = null;
+        navigate({ pathname: GROUPS_PATH, search: `?g=${encodeURIComponent(groupId)}` });
+      }
     });
   };
 

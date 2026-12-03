@@ -174,6 +174,41 @@ test.describe('Groups: Split costs', () => {
     expect(await copies(page)).toHaveLength(1);
   });
 
+  test('saving from a group\u2019s Add an expense returns to that group, and the form is tappable', async ({ page, hasTouch }) => {
+    const fake = await setUp(page);
+    const press = (l: ReturnType<Page['locator']>) => (hasTouch ? l.tap() : l.click());
+    await page.goto(`/tools/groups?g=${GROUP}`);
+    await expect(page.getByTestId('grp-live')).toHaveText('Live');
+    await press(page.getByRole('link', { name: 'Add an expense' }));
+    const form = page.getByRole('dialog', { name: 'Add a transaction' });
+    await form.getByLabel(/^Amount/).fill('900');
+    await form.getByLabel('Merchant').fill('Lunch');
+    await press(form.getByRole('button', { name: 'Add to group' }));
+    await expect.poll(() => fake.expensePosts.length).toBe(1);
+    // m68: still in the group, not on Expenses.
+    await expect(page).toHaveURL(new RegExp(`/tools/groups\\?g=${GROUP}`));
+    await expect(page.getByTestId('grp-live')).toBeVisible();
+    // m69: the share is in the tracker without a reload.
+    await expect.poll(async () => (await copies(page)).map((c) => c.amount)).toEqual([300]);
+  });
+
+  test('Mark as paid asks before an overpayment is saved', async ({ page, hasTouch }) => {
+    const fake = await setUp(page, [dinner('e1', PRIYA, 900)]);
+    const press = (l: ReturnType<Page['locator']>) => (hasTouch ? l.tap() : l.click());
+    await page.goto(`/tools/groups?g=${GROUP}`);
+    await expect(page.getByTestId('grp-live')).toHaveText('Live');
+    await press(page.getByTestId('grp-payments').getByRole('button', { name: 'Mark as paid' }).first());
+    const sheet = page.getByRole('dialog', { name: 'Mark as paid' });
+    await sheet.getByLabel('Amount paid').fill('999');
+    await sheet.getByLabel('Amount paid').blur();
+    await press(sheet.getByRole('button', { name: 'Mark as paid' }));
+    await expect(sheet.getByTestId('grp-overpay')).toContainText('₹999.00');
+    expect(fake.settlementPosts).toHaveLength(0);
+    await press(sheet.getByRole('button', { name: 'Yes, mark as paid' }));
+    await expect.poll(() => fake.settlementPosts.length).toBe(1);
+    expect(fake.settlementPosts[0]).toMatchObject({ amount: 999 });
+  });
+
   test('balances, the fewest payments, Mark as paid and a WhatsApp reminder', async ({ page }) => {
     // Priya paid 900 (I owe 300, Rahul owes 300); I paid 600 for the three (they owe me 200 each).
     const fake = await setUp(page, [dinner('e1', PRIYA, 900), dinner('e2', ME, 600, { note: 'Cab' })]);
