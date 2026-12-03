@@ -16,6 +16,11 @@ import UIKit
   - `speak`   the reply through `AVSpeechSynthesizer`, in the phone's voice for
               that language.
 
+ For the voice screen it also sends `level` events while listening (the
+ microphone's loudness, 0–1, about 30 a second, from the same input tap) and
+ `word` events while speaking (where each word starts in the text, in UTF-16
+ units like JavaScript strings). Neither carries any audio.
+
  Every call resolves with an outcome word and never rejects, so a language a
  phone lacks becomes "type instead", not an error. The Android half, with the
  same JS name and outcome words, is
@@ -169,8 +174,17 @@ public class FxVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDele
             request.addsPunctuation = true
         }
 
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+        var lastLevelAt: TimeInterval = 0
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             request.append(buffer)
+            // Loudness for the screen, at most about 30 times a second.
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - lastLevelAt >= 1.0 / 30, let level = Self.level(of: buffer) else { return }
+            lastLevelAt = now
+            DispatchQueue.main.async {
+                guard let self = self, self.listenCall != nil else { return }
+                self.notifyListeners("level", data: ["level": level])
+            }
         }
         tapInstalled = true
         audioEngine.prepare()
@@ -212,6 +226,18 @@ public class FxVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDele
                 }
             }
         }
+    }
+
+    /// RMS of the first channel as 0–1: −50 dB is silence, −10 dB is loud (src/lib/voice/ribbon.ts `levelFromRms`).
+    private static func level(of buffer: AVAudioPCMBuffer) -> Double? {
+        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return nil }
+        let count = Int(buffer.frameLength)
+        var sum: Float = 0
+        for i in 0..<count { sum += samples[i] * samples[i] }
+        let rms = (sum / Float(count)).squareRoot()
+        guard rms > 0 else { return 0 }
+        let db = 20 * log10(Double(rms))
+        return min(1, max(0, (db + 50) / 40))
     }
 
     private func restartTimer(_ seconds: TimeInterval) {
@@ -309,6 +335,13 @@ public class FxVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDele
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         DispatchQueue.main.async {
             if self.utterance === utterance { self.finishSpeaking("done") }
+        }
+    }
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
+        let start = characterRange.location
+        DispatchQueue.main.async {
+            if self.utterance === utterance, start != NSNotFound { self.notifyListeners("word", data: ["start": start]) }
         }
     }
 

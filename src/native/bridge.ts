@@ -388,6 +388,7 @@ function nativeHaptic(kind: Haptic): void {
     kind === 'success' ? Haptics.notification({ type: NotificationType.Success })
     : kind === 'warn' ? Haptics.notification({ type: NotificationType.Warning })
     : kind === 'remove' ? Haptics.impact({ style: ImpactStyle.Medium })
+    : kind === 'tap' ? Haptics.impact({ style: ImpactStyle.Light })
     : Haptics.selectionChanged();
   void run.catch(() => {});
 }

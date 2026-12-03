@@ -6,6 +6,7 @@
  * Apple. FinatriX never receives audio, only the text that comes back; the
  * consent card and the privacy policy say so.
  */
+import { startMicLevel } from './micLevel';
 import type { ListenOutcome, SpeakOutcome, VoiceEngine } from './engine';
 import type { VoiceLangCode } from './languages';
 import { speechChunks } from './speechText';
@@ -80,6 +81,8 @@ function voicesReady(synth: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> {
 export function webVoiceEngine(): VoiceEngine {
   let current: Recognition | null = null;
   let abortedByApp = false;
+  /** Lets go of the loudness meter's microphone (micLevel.ts). */
+  let stopLevel = () => {};
 
   return {
     canListen: () => recognitionCtor() !== null,
@@ -94,9 +97,10 @@ export function webVoiceEngine(): VoiceEngine {
       }
     },
 
-    listen(lang, onPartial) {
+    listen(lang, onPartial, onLevel) {
       const Ctor = recognitionCtor();
       if (!Ctor) return Promise.resolve({ kind: 'unavailable' });
+      stopLevel();
       return new Promise<ListenOutcome>((resolve) => {
         let rec: Recognition;
         try {
@@ -129,7 +133,10 @@ export function webVoiceEngine(): VoiceEngine {
         };
         rec.onerror = (e) => { error = e.error; };
         rec.onend = () => {
-          if (current === rec) current = null;
+          if (current === rec) {
+            current = null;
+            stopLevel();
+          }
           if (abortedByApp) { resolve({ kind: 'aborted' }); return; }
           const text = (finalText || latest).trim();
           resolve(text ? { kind: 'heard', text } : outcomeForError(error));
@@ -139,16 +146,19 @@ export function webVoiceEngine(): VoiceEngine {
         } catch {
           current = null;
           resolve({ kind: 'unavailable' });
+          return;
         }
+        if (onLevel) stopLevel = startMicLevel(onLevel);
       });
     },
 
     cancelListening() {
       abortedByApp = true;
+      stopLevel();
       try { current?.abort(); } catch { /* already ended */ }
     },
 
-    async speak(text, lang): Promise<SpeakOutcome> {
+    async speak(text, lang, onWord): Promise<SpeakOutcome> {
       const synth = typeof window === 'undefined' ? undefined : window.speechSynthesis;
       if (!synth || typeof SpeechSynthesisUtterance !== 'function') return 'unavailable';
       const voice = pickVoice(await voicesReady(synth), lang);
@@ -169,10 +179,16 @@ export function webVoiceEngine(): VoiceEngine {
         // Chrome sometimes never fires `end`. A conversation must not hang on
         // that, so a reply is over after roughly as long as it takes to say.
         const watchdog = setTimeout(() => finish('done'), 8000 + text.length * 110);
+        let cursor = 0;
         chunks.forEach((chunk, i) => {
           const u = new SpeechSynthesisUtterance(chunk);
           u.voice = voice;
           u.lang = voice.lang;
+          // Where this piece sits in the whole reply, so word positions match the screen.
+          const found = text.indexOf(chunk, cursor);
+          const offset = found >= 0 ? found : cursor;
+          cursor = offset + chunk.length;
+          if (onWord) u.onboundary = (e) => { if (e.name === 'word') onWord(offset + e.charIndex); };
           u.onerror = (e) => finish(e.error === 'interrupted' || e.error === 'canceled' ? 'interrupted' : 'unavailable');
           if (i === chunks.length - 1) u.onend = () => finish('done');
           synth.speak(u);
