@@ -26,6 +26,7 @@ import type { GroupChoice } from '../lib/groups';
 import { checkSplit, formatPaise, toPaise, type ShareEntry, type SplitRule } from '../lib/groupSplit';
 import { initialSplit, splitDraftOf, type SplitState } from '../lib/groupSplitForm';
 import { SplitFields } from './groups/SplitFields';
+import { isAndroidApp } from '../../native/platform';
 
 
 export interface FlatCat { k: string; l: string; ic: IconName; section: CatKey }
@@ -299,6 +300,46 @@ export default function TransactionModal({
         + (amount === null ? ' No total was found, so enter the amount.' : ''),
     });
   };
+
+  /*
+   * Two ways in: the camera, or a photo already on the phone. On Android the
+   * camera goes through FinatriX's own plugin so a photo survives Android
+   * ending the app meanwhile; the draft is saved before it opens and comes
+   * back with the photo (src/native/receiptCamera.ts).
+   */
+  const libraryInputRef = useRef<HTMLInputElement>(null);
+  const openCamera = async () => {
+    if (!isAndroidApp()) { receiptInputRef.current?.click(); return; }
+    try {
+      const { takeReceiptPhoto } = await import('../../native/receiptCamera');
+      const photo = await takeReceiptPhoto(draft);
+      if (photo) await readReceipt(photo);
+    } catch {
+      setReceipt({ busy: false, message: 'The camera could not open. Choose a saved photo instead.', tone: 'error' });
+    }
+  };
+  useEffect(() => {
+    if (isEdit || !isAndroidApp()) return;
+    let live = true;
+    void import('../../native/receiptCamera').then(({ takeRestoredReceipt }) => {
+      const restored = live ? takeRestoredReceipt() : null;
+      if (!restored) return;
+      const saved = restored.draft && typeof restored.draft === 'object' ? restored.draft as Partial<Record<keyof Draft, unknown>> : {};
+      setDraft((prev) => {
+        const next = { ...prev };
+        for (const key of Object.keys(prev) as (keyof Draft)[]) {
+          const value = saved[key];
+          if (typeof value === typeof prev[key]) (next as Record<keyof Draft, unknown>)[key] = value;
+        }
+        return next;
+      });
+      if (restored.file) void readReceipt(restored.file);
+      else setReceipt({ busy: false, message: 'Your entry is back. No photo was taken.', tone: 'info' });
+    }).catch(() => {});
+    return () => { live = false; };
+    // Once, when the add form opens after a restart.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<HTMLDivElement>(null);
@@ -623,12 +664,22 @@ export default function TransactionModal({
             <button
               type="button"
               className="fx-tx-iconbtn fx-tx-scanbtn"
-              onClick={() => receiptInputRef.current?.click()}
+              onClick={() => void openCamera()}
               disabled={receipt.busy}
               aria-describedby={receipt.message ? `${titleId}-scan` : undefined}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
               {receipt.busy ? 'Reading the bill…' : 'Scan a receipt'}
+            </button>
+            <button
+              type="button"
+              className="fx-tx-iconbtn fx-tx-scanbtn"
+              onClick={() => libraryInputRef.current?.click()}
+              disabled={receipt.busy}
+              aria-describedby={receipt.message ? `${titleId}-scan` : undefined}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 16l5-5 4 4 2-2 5 5" /></svg>
+              Choose a photo
             </button>
             <p
               id={`${titleId}-scan`}
@@ -947,7 +998,7 @@ export default function TransactionModal({
           </div>
         </form>
 
-        {/* The receipt camera's picker, after the form so the amount stays the
+        {/* The receipt pickers (camera, then saved photos), after the form so the amount stays the
             first field in it. Opened by the "Scan a receipt" button above. */}
         {!isEdit && (
           <input
@@ -957,6 +1008,18 @@ export default function TransactionModal({
             accept="image/*"
             capture="environment"
             aria-label="Photo of a receipt"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(e) => { void readReceipt(e.target.files?.[0]); e.target.value = ''; }}
+          />
+        )}
+        {!isEdit && (
+          <input
+            ref={libraryInputRef}
+            className="fx-tx-sr"
+            type="file"
+            accept="image/*"
+            aria-label="Saved photo of a receipt"
             aria-hidden="true"
             tabIndex={-1}
             onChange={(e) => { void readReceipt(e.target.files?.[0]); e.target.value = ''; }}
