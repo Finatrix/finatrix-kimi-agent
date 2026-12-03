@@ -325,6 +325,43 @@ describe('percentages that are not claims about the user', () => {
     for (const line of lines) expect(checkAnswer(line, known), line).toEqual({ checked: 0, workedOut: 0, unmatched: [] });
   });
 
+  it('checks a part’s value wherever the split is not spelled out (review-1)', () => {
+    const claims = [
+      'Use the 50/30/20 rule.\n30% of your income went to dining out.',
+      'Use the 50/30/20 rule. Last month 30% of your income went to dining out.',
+      'Use the 50/30/20 rule:\n- 30% of your income went to dining out.',
+      'Under the 50/30/20 rule, you spent 30% on wants, right on target.',
+    ];
+    for (const a of claims) expect(checkAnswer(a, known).unmatched, a).toEqual(['30%']);
+    // Each part is taken once, and the parts are not working for a claim
+    // beside them: this second 30% would otherwise pass as 50% − 20%.
+    const twice = 'The 50/30/20 rule: 50% needs, 30% wants, 20% savings. You spent 30% on wants.';
+    expect(checkAnswer(twice, known)).toEqual({ checked: 1, workedOut: 0, unmatched: ['30%'] });
+  });
+
+  it('does not let the word "rule" vouch for a figure near it (review-1)', () => {
+    for (const a of ['Under the 50/30/20 rule, 41% went to wants.', 'Under the rule, 41% went to wants.', '41% breaks the rule.']) {
+      expect(checkAnswer(a, known).unmatched, a).toEqual(['41%']);
+    }
+  });
+
+  it('still lets an answer spell a split out, on its line or in the list under it (review-1)', () => {
+    const spelled = [
+      'The 50/30/20 rule puts 50% on needs, 30% on wants and 20% on savings.',
+      'Try a 50%/30%/20% split.',
+      'A 70-20-10 budget: 70% to living costs, 20% to savings and 10% to giving.',
+      'The 50/30/20 rule:\n\n1. 50% on needs\n2. 30% on wants\n3. 20% on savings',
+      'The 4 per cent rule is a guide for withdrawals.',
+    ];
+    for (const a of spelled) expect(checkAnswer(a, known), a).toEqual({ checked: 0, workedOut: 0, unmatched: [] });
+    // The user's figures beside the rule's parts are still checked.
+    const against = 'Against the 50/30/20 rule:\n- Needs: 50% (yours: 62%)\n- Wants: 30% (yours: 25%)\n- Savings: 20% (yours: 13%)';
+    expect(checkAnswer(against, known).unmatched).toEqual(['62%', '25%', '13%']);
+    // And the parts still scale an amount on their line.
+    const applied = 'The 50/30/20 rule on your ₹95,000: 50% (₹47,500) on needs, 30% (₹28,500) on wants, 20% (₹19,000) on savings.';
+    expect(checkAnswer(applied, known)).toEqual({ checked: 4, workedOut: 3, unmatched: [] });
+  });
+
   it('still checks a change or share that only sounds like a rate', () => {
     expect(checkAnswer('Your spending rose 12% from a year ago.', known).unmatched).toEqual(['12%']);
     expect(checkAnswer('You save 12% of your annual income.', known).unmatched).toEqual(['12%']);
