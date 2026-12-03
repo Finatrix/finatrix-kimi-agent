@@ -128,7 +128,9 @@ export default function CommandPalette({
     onClose();
     const el = opener.current;
     requestAnimationFrame(() => {
-      if (el && document.contains(el)) el.focus?.();
+      // preventScroll: the opener sits in the sticky app bar, under the page's
+      // scroll padding, so a plain focus() scrolled the page up on every close.
+      if (el && document.contains(el)) el.focus?.({ preventScroll: true });
     });
   }, [onClose]);
 

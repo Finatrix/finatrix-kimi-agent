@@ -178,7 +178,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
     }, 40);
     return () => {
       clearTimeout(t);
-      lastFocused.current?.focus?.();
+      lastFocused.current?.focus?.({ preventScroll: true }); // the page stays where it was
     };
   }, [returnFocus]);
 
