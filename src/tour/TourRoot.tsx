@@ -9,7 +9,7 @@ import { budgetLinked } from '../tools/lib/budgetLink';
 import { money } from '../walkthrough/examples';
 import { usePageVisible, useReducedMotion } from '../walkthrough/motion';
 import { CHAPTERS, chapterById, chapterForPath } from './chapters';
-import { findShown, hookContext, planSteps, waitForShown } from './dom';
+import { chapterCopy, findShown, hookContext, planSteps, waitForShown } from './dom';
 import { FinaleArt } from './FinaleArt';
 import IntroScene from './IntroScene';
 import { TOUR_OPEN_ATTR, type TourRequest } from './launch';
@@ -250,7 +250,7 @@ export default function TourRoot({ request, onClose, chapters = CHAPTERS }: Prop
     position: position(chapter.id),
     count: chapters.length,
     headline: chapter.intro.headline,
-    body: chapter.intro.body,
+    body: chapterCopy(chapter, !!env.trackOnly).introBody,
     meta: `${chapter.title} · about ${chapter.minutes} min · ${chapter.steps.length} steps`,
     Art: chapter.intro.Art,
     orb: chapter.intro.orb,

@@ -138,6 +138,11 @@ export interface TourChapter {
   floating?: boolean;
   /** One short line for the hub card. */
   tagline: string;
+  /**
+   * Wording for "Track expenses only" (lib/budgetLink.ts), for a chapter whose
+   * tagline or intro talks about a budget. Read it through `chapterCopy`.
+   */
+  trackOnly?: { tagline: string; introBody: string };
   /** Honest estimate, whole minutes. */
   minutes: number;
   /** Hub card icon (tools icon sprite). */
