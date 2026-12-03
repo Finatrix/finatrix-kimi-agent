@@ -110,7 +110,8 @@ describe('Login (m142, m143)', () => {
 
 describe('Reset password (m143)', () => {
   it('links a mismatch to the confirm field', () => {
-    h.auth.user = { id: 'u' };
+    // A password account: one with no email provider gets the add-a-password link instead (m84).
+    h.auth.user = { id: 'u', app_metadata: { providers: ['email'] } };
     wrap(<ResetPassword />);
     fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'longenough1' } });
     fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'different12' } });
