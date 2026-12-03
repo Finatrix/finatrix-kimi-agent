@@ -34,6 +34,7 @@ import { Browser } from '@capacitor/browser';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Keyboard, KeyboardStyle } from '@capacitor/keyboard';
 import { SplashScreen } from '@capacitor/splash-screen';
+import { isAppPainted } from './introTiming';
 import { setNativeHapticDriver, type Haptic } from '../lib/haptics';
 import { safeInternalPath } from '../lib/safePath';
 import { APP_ID, NATIVE_AUTH_CALLBACK, NATIVE_VOICE_HOST, NATIVE_WIDGET_HOST, PUBLIC_ORIGIN, nativePlatform } from './platform';
@@ -402,7 +403,7 @@ function hideSplashWhenPainted(): () => void {
   const started = performance.now();
   let frame = 0;
   const tick = () => {
-    const painted = document.querySelector('.fx-tools, main, #main, [data-app-ready]');
+    const painted = isAppPainted();
     if (painted || performance.now() - started > 2500) {
       // Two frames: the one that inserted the content, and the one that drew it.
       frame = requestAnimationFrame(() => {

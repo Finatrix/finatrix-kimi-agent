@@ -3,7 +3,7 @@
      (see @capacitor/splash-screen). Same composition as the themed splash:
      the mark centred on the app surface. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/fx_window_bg" />
+    <item android:drawable="@color/fx_splash_bg" />
     <item
         android:width="160dp"
         android:height="160dp"

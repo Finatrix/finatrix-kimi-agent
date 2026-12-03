@@ -9,6 +9,7 @@ import { applySeo } from './lib/seo'
 import { RESET_PASSWORD_PATH } from './shared/routes'
 import NativeShell from './native/NativeShell'
 import AppLock from './native/AppLock'
+import LaunchIntro from './native/LaunchIntro'
 import KeyboardBar from './components/KeyboardBar'
 import { canPurchaseInApp, isNativeApp } from './native/platform'
 import { CareersRedirect } from './careers/areas/CareersRedirect'
@@ -137,6 +138,7 @@ export default function App() {
       <ScrollManager />
       <NativeShell />
       <AppLock />
+      <LaunchIntro />
       <KeyboardBar />
       <Suspense fallback={<RouteFallback />}>
         {/* The single `main` landmark for the whole app (WCAG 1.3.1). This was

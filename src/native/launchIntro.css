@@ -1,0 +1,62 @@
+/* Launch intro (src/native/LaunchIntro.tsx). Fixed colours, not theme tokens:
+   it must match the native splash (#060607) in light mode too. Only opacity,
+   transform and stroke-dashoffset move, so it stays on the compositor. */
+.fx-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #060607;
+  color: #f5f5f0;
+  opacity: 1;
+  transition: opacity 280ms ease-out;
+}
+.fx-intro[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+}
+.fx-intro__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.fx-intro__mark {
+  animation: fx-intro-mark 700ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.fx-intro__ribbon {
+  width: min(240px, 60vw);
+  height: auto;
+  overflow: visible;
+}
+.fx-intro__ribbon path {
+  fill: none;
+  stroke: #d4af37;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: fx-intro-ribbon 900ms 250ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+.fx-intro__word {
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  animation: fx-intro-word 500ms 600ms ease-out backwards;
+}
+@keyframes fx-intro-mark {
+  from { opacity: 0; transform: scale(0.92); }
+}
+@keyframes fx-intro-ribbon {
+  from { stroke-dashoffset: 1; opacity: 0; }
+  20% { opacity: 1; }
+}
+@keyframes fx-intro-word {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-intro, .fx-intro * { animation: none !important; transition: none !important; }
+}
