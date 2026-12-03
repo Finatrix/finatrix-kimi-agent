@@ -149,9 +149,12 @@ function shortScale(a: number, units: readonly ShortUnit[]): string {
  */
 export function cfmtSh(n: number, code = 'INR'): string {
   if (amountsHidden()) return maskedAmount(code);
-  const body = shortScale(Math.abs(n), code === 'INR' ? SHORT_INR : SHORT_INTL);
+  // As in `cfmt`, a value that is not a number reads as 0. NaN has no rung on
+  // either scale, so it used to throw here and blank the whole route.
+  const v = Number(n) || 0;
+  const body = shortScale(Math.abs(v), code === 'INR' ? SHORT_INR : SHORT_INTL);
   // No sign on a figure that rounds to zero: −0.4 is "₹0", not "−₹0".
-  const neg = n < 0 && /[1-9]/.test(body) ? '−' : '';
+  const neg = v < 0 && /[1-9]/.test(body) ? '−' : '';
   return neg + (code === 'INR' ? '₹' : currencySym(code)) + body;
 }
 

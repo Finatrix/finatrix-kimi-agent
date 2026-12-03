@@ -102,3 +102,25 @@ describe('evaluation is unchanged', () => {
     expect(value('0.1+0.2', 'rate')).toBe(0.3);
   });
 });
+
+describe('a currency mark between two numbers (review-2)', () => {
+  it('is refused, never glued into another amount', () => {
+    const glued = ['2R3', '4rs5', '1.5kr2', '2₹3', '2$3', '2R 3', '2 R 3', '2A$3', 'R2R3', '2R,500', '2,R500', '2.R3', '2R.5', '2₹₹3', '5 Rs. 3', '1,500kr2'];
+    for (const src of glued) {
+      expect(error(src), src).toBe('That number is not valid.');
+      expect(plainAmount(src), src).toBe('');
+    }
+  });
+
+  it('still reads every spelling accepted before', () => {
+    const cases: [string, number][] = [
+      ['₹1,500', 1500], ['1,500₹', 1500], ['A$20', 20], ['20A$', 20], ['Rs.500', 500], ['500 Rs', 500],
+      ['rs 500', 500], ['500rs', 500], ['kr 1.5', 1.5], ['1.5 kr', 1.5], ['1.5kr', 1.5], ['R5', 5], ['5R', 5],
+      ['₹500+₹200', 700], ['500₹+200₹', 700], ['2R+3', 5], ['2R-3', -1], ['2R×3', 6], ['−₹500', -500],
+      ['₹−500', -500], ['500–200', 300], ['3x$5', 15], ['Mex$20x2', 40], ['1,50,000', 150000], ['=₹1,000/4', 250],
+    ];
+    for (const [src, v] of cases) expect(value(src), src).toBe(v);
+    // Short-scale suffixes were never part of the grammar, and still are not.
+    expect(error('5k')).toMatch(/only numbers/i);
+  });
+});

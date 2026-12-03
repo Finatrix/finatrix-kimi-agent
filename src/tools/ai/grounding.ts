@@ -22,9 +22,11 @@
  * grounded when it matches a percentage in the data to the precision it was
  * written at, or when it is one step — a share or a change — from grounded
  * figures on the SAME LINE ("₹820 of ₹1,000 is 82%"). Two kinds are not claims
- * about the user's records, so they are neither checked nor named: the parts of
- * a named split ("the 50/30/20 rule") and rates ("8% a year", "inflation of
- * 6%", "18% GST", "the 4% rule"). A rate the data holds still counts as traced.
+ * about the user's records, so they are neither checked nor named: rates ("8%
+ * a year", "inflation of 6%", "18% GST", "the 4% rule"), and the parts of a
+ * named split where the answer spells that split out ("the 50/30/20 rule: 50%
+ * on needs, 30% on wants, 20% on savings"). A part's value anywhere else is a
+ * claim like any other. A rate the data holds still counts as traced.
  *
  * Figures the user typed in the question or earlier in the conversation ("can
  * I afford a ₹50,000 phone at 12% interest?") are theirs to quote: not checked,
@@ -231,21 +233,56 @@ export function percentagesIn(text: string): WrittenAmount[] {
 /** "50/30/20", "70-20-10", "80/20": a split whose parts make a whole. */
 const SPLIT = /(?<![\d.,/])\d{1,2}%?(?:\s?[/–-]\s?\d{1,2}%?){1,3}(?![\d.,/%])/g;
 
-/** Every part of every named split in the answer ("the 50/30/20 rule" → 50, 30, 20). */
-function splitParts(answer: string): Set<number> {
-  const parts = new Set<number>();
-  for (const [match] of answer.matchAll(SPLIT)) {
-    const values = match.split(/[/–-]/).map((v) => Number.parseInt(v, 10));
-    if (values.reduce((sum, v) => sum + v, 0) === 100) values.forEach((v) => parts.add(v));
-  }
-  return parts;
+/** A list item: "- ", "* ", "• ", "1. ", "2) ". */
+const LIST_ITEM = /^\s*(?:[-*•]|\d{1,2}[.)])\s/;
+
+/**
+ * The percentages that only restate a named split, as positions on each line.
+ *
+ * Two places count: inside the split itself ("a 50%/30%/20% split"), and the
+ * split's own line with the list straight under it, when together they spell
+ * out EVERY part ("50% on needs, 30% on wants and 20% on savings"). Each part
+ * is taken once, so a second "30%" is a claim. Anywhere else a part's value
+ * is checked like any figure: after "Use the 50/30/20 rule.", "30% of your
+ * income went to dining out" is a statement about the user's records.
+ */
+function splitReferences(lines: readonly string[]): Set<number>[] {
+  const refs = lines.map(() => new Set<number>());
+  lines.forEach((line, l) => {
+    for (const m of line.matchAll(SPLIT)) {
+      const parts = m[0].split(/[/–-]/).map((v) => Number.parseInt(v, 10));
+      if (parts.reduce((sum, v) => sum + v, 0) !== 100) continue;
+      const start = m.index!;
+      const end = start + m[0].length;
+      const spelled: { l: number; at: number; value: number }[] = [];
+      for (const p of percentagesIn(line)) {
+        if (p.at >= start && p.at < end) refs[l].add(p.at);
+        else spelled.push({ l, at: p.at, value: p.value });
+      }
+      for (let k = l + 1; k < lines.length && (!lines[k].trim() || LIST_ITEM.test(lines[k])); k += 1) {
+        for (const p of percentagesIn(lines[k])) spelled.push({ l: k, at: p.at, value: p.value });
+      }
+      const left = [...parts];
+      const taken = spelled.filter(({ value }) => {
+        const i = left.indexOf(value);
+        if (i >= 0) left.splice(i, 1);
+        return i >= 0;
+      });
+      if (!left.length) taken.forEach(({ l: k, at }) => refs[k].add(at));
+    }
+  });
+  return refs;
 }
 
-const RATE_WORD = String.raw`interest|returns?|inflation|yields?|cagr|xirr|apr|apy|tax(?:es)?|gst|vat|tds|cess|dividends?|coupons?|compound(?:ed|ing)?|rule|withdrawals?`;
+const RATE_WORD = String.raw`interest|returns?|inflation|yields?|cagr|xirr|apr|apy|tax(?:es)?|gst|vat|tds|cess|dividends?|coupons?|compound(?:ed|ing)?|withdrawals?`;
 /** A rate word up to three words before the figure: "interest rate of 8%". Not "after-tax income rose 12%". */
 const RATE_BEFORE = new RegExp(String.raw`(?<![\w-])(?:${RATE_WORD})(?![\w-])(?:\W+\w+){0,2}\W*$`, 'i');
-/** Straight after it, "a year" or "p.a."; up to three words after, a rate word: "8% a year", "6% inflation". */
-const RATE_AFTER = new RegExp(String.raw`^\s*(?:\/\s?(?:yr|year|annum)\b|(?:annual(?:ly)?|yearly|p\.?\s?a)\b|(?:a|per|each|every)\s+(?:year|annum|yr)\b(?!\s+(?:ago|earlier|before|back)\b)|(?:\w+\W+){0,2}?(?:${RATE_WORD})(?![\w-]))`, 'i');
+/**
+ * Straight after it, "a year", "p.a." or "rule" ("the 4% rule"); up to three
+ * words after, a rate word: "8% a year", "6% inflation". "Rule" is not a rate
+ * word: in "under the 50/30/20 rule, 41% went to wants" the 41% is a claim.
+ */
+const RATE_AFTER = new RegExp(String.raw`^\s*(?:\/\s?(?:yr|year|annum)\b|(?:annual(?:ly)?|yearly|p\.?\s?a)\b|rule\b|(?:a|per|each|every)\s+(?:year|annum|yr)\b(?!\s+(?:ago|earlier|before|back)\b)|(?:\w+\W+){0,2}?(?:${RATE_WORD})(?![\w-]))`, 'i');
 
 function isRate(line: string, p: WrittenAmount): boolean {
   const end = p.at + p.text.length;
@@ -342,9 +379,11 @@ export function checkAnswer(answer: string, known: KnownFigures, given = ''): Om
   };
   const supplied = suppliedFigures(given);
   const knownPercents = [...new Set(known.percentages.map(Math.abs))].sort((a, b) => a - b);
-  const rules = splitParts(answer);
+  const lines = answer.split('\n');
+  const splitRefs = splitReferences(lines);
 
-  for (const line of answer.split('\n')) {
+  for (let l = 0; l < lines.length; l += 1) {
+    const line = lines[l];
     const amounts = amountsIn(line);
     const percentages = percentagesIn(line);
     if (!amounts.length && !percentages.length) continue;
@@ -355,12 +394,16 @@ export function checkAnswer(answer: string, known: KnownFigures, given = ''): Om
       const tol = p.tolerance + EPSILON;
       if (near(knownPercents, p.value, tol)) return 'data';
       if (near(supplied.percents, p.value, tol)) return 'user';
-      if (rules.has(p.value) || isRate(line, p)) return 'reference';
+      if (splitRefs[l].has(p.at)) return 'split';
+      if (isRate(line, p)) return 'reference';
       return 'unverified';
     });
     // Only a percentage with evidence of its own may scale an amount: an
     // invented "37%" must not make "₹35,150" look worked out.
     const percents = percentages.filter((_, j) => kind[j] !== 'unverified').map((p) => p.value);
+    // A split's parts scale amounts, but are no working for a percentage: on a
+    // line that spells out 50/30/20, another "30%" would pass as 50% − 20%.
+    const percentOperands = percentages.filter((_, j) => kind[j] !== 'unverified' && kind[j] !== 'split').map((p) => p.value);
     // Plain numbers on the line that are not themselves amounts or percentages:
     // "18 days", "6 months", "×12". Positions are compared so "₹4,200" does not
     // also count as the bare number 4,200.
@@ -391,10 +434,10 @@ export function checkAnswer(answer: string, known: KnownFigures, given = ''): Om
     // Likewise only figures with evidence of their own ground a percentage,
     // never an amount worked out on this line.
     percentages.forEach((p, i) => {
-      if (kind[i] === 'user' || kind[i] === 'reference') return;
+      if (kind[i] === 'user' || kind[i] === 'reference' || kind[i] === 'split') return;
       checked += 1;
       if (kind[i] === 'data') return;
-      if (percentWorkedOut(p.value, p.tolerance + EPSILON, [...grounded, ...bare], percents)) {
+      if (percentWorkedOut(p.value, p.tolerance + EPSILON, [...grounded, ...bare], percentOperands)) {
         workedOut += 1;
         return;
       }

@@ -45,3 +45,24 @@ describe('cfmtExact — a row keeps the paise that were typed (m55)', () => {
     expect(cfmtExact(250000.5, 'INR')).toBe(cfmt(250000.5, 'INR'));
   });
 });
+
+describe('cfmtSh — a value that is not a number (review-3)', () => {
+  it('reads as 0, as cfmt does, instead of throwing', () => {
+    for (const code of ['INR', 'USD', 'AED']) {
+      for (const n of [NaN, undefined as unknown as number, null as unknown as number]) {
+        expect(cfmtSh(n, code), `${n} ${code}`).toBe(cfmtSh(0, code));
+      }
+    }
+    // The same text cfmt gives. (Not compared for AED: Intl puts a no-break
+    // space after the code where the short form has always used a plain one.)
+    expect(cfmtSh(NaN, 'INR')).toBe(cfmt(NaN, 'INR'));
+    expect(cfmtSh(NaN, 'USD')).toBe(cfmt(NaN, 'USD'));
+  });
+
+  it('never throws on an infinite value', () => {
+    for (const n of [Infinity, -Infinity]) {
+      expect(() => cfmtSh(n, 'INR')).not.toThrow();
+      expect(() => cfmtSh(n, 'USD')).not.toThrow();
+    }
+  });
+});

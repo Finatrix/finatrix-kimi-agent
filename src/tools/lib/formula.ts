@@ -67,6 +67,12 @@ const WORD_MARK = `(?:${WORD_MARKS.join('|')})(?!\\p{L})`;
 const PREFIX_MARK = new RegExp(
   `(?:(^|[^\\p{L}])${WORD_MARK}|${SYMBOL_MARK})\\s*(?=[-+]?\\s*[\\d.(])`, 'giu');
 const SUFFIX_MARK = new RegExp(`([\\d.)])\\s*(?:${SYMBOL_MARK}|${WORD_MARK})`, 'giu');
+/**
+ * A mark between two numbers ("2R3", "4 rs 5", "1.5kr2") belongs to neither
+ * for certain, and dropping it would glue the digits into another amount (23,
+ * 45, 1.52). Like "1,5", it is refused, never guessed at.
+ */
+const MARK_BETWEEN_NUMBERS = new RegExp(`[\\d.,]\\s*(?:(?:${SYMBOL_MARK}|${WORD_MARK})\\s*)+[\\d.,]`, 'iu');
 
 /**
  * Input syntax people paste or type that means nothing new: the typographic
@@ -272,7 +278,9 @@ export function evaluateFormula(input: string, kind: FormulaKind = 'amount'): Fo
   if (src.length > MAX_LENGTH) return { ok: false, error: ERR.tooLong };
   // `=` first, so a lone "=" reads as an unfinished formula rather than a
   // character-set violation.
-  const body = normaliseSyntax(stripFormulaPrefix(src.trim())).trim();
+  const typed = stripFormulaPrefix(src.trim());
+  if (MARK_BETWEEN_NUMBERS.test(typed)) return { ok: false, error: ERR.number };
+  const body = normaliseSyntax(typed).trim();
   if (!body) return { ok: false, error: ERR.incomplete };
   if (!ALLOWED.test(body)) return { ok: false, error: ERR.chars };
 
