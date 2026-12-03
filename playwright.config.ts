@@ -12,6 +12,9 @@ import { defineConfig, devices } from '@playwright/test';
  */
 /** The WebKit-only spec — see the `projects` note below. */
 const IOS_SPEC = /ios-webkit\.spec\.ts/;
+// The formula key bar is tapped for real in WebKit too: the bug it guards
+// (M7) was iPhone-only.
+const IOS_TOUCH_FLOWS = /keybar\.spec\.ts/;
 // Run the shared create/edit/delete, persistence, validation, navigation and
 // market-selection journeys in WebKit too. Layout-only checks cannot catch
 // engine-specific failures in the flows people use to save their records.
@@ -47,7 +50,7 @@ export default defineConfig({
     // the spec overrides the viewport for the phone it is checking. Playwright
     // refuses a browser-type change inside a describe, so it has to be pinned at
     // this level.
-    { name: 'ios-webkit', testMatch: [IOS_SPEC, IOS_SHARED_FLOWS], use: { ...devices['iPhone 16 Pro'] } },
+    { name: 'ios-webkit', testMatch: [IOS_SPEC, IOS_SHARED_FLOWS, IOS_TOUCH_FLOWS], use: { ...devices['iPhone 16 Pro'] } },
   ],
   webServer: {
     // FX_E2E_PREBUILT=1 serves the dist/ already on disk instead of building a

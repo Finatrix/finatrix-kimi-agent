@@ -745,7 +745,15 @@ html.fx-native.fx-kb-open .fx-add-dock {
   padding: 6px max(10px, var(--fx-safe-right)) 6px max(10px, var(--fx-safe-left));
   background: var(--surface-2);
   border-top: 1px solid var(--hairline);
+  /* A press never scrolls, zooms, selects or opens a callout. */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: opacity .12s ease-out;
 }
+/* Waits, transparent, while the keyboard is still opening (m115). */
+.fx-kbbar.is-settling { opacity: 0; transition: none; pointer-events: none; }
 .fx-kbbar-keys {
   display: flex;
   flex: 1 1 auto;
@@ -755,31 +763,52 @@ html.fx-native.fx-kb-open .fx-add-dock {
 .fx-kbbar-key {
   flex: 1 1 0;
   min-width: 0;
-  height: 40px;
+  height: 44px;
   border-radius: 10px;
   border: 1px solid var(--hairline);
   background: transparent;
   color: var(--ink);
-  font: 600 18px/1 inherit;
+  /* Longhands: `font: 600 18px/1 inherit` is invalid (inherit cannot sit in
+     the shorthand), so the whole rule was dropped and keys fell back to the
+     browser's small button font (m113). */
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.fx-kbbar-key:active { background: var(--hairline); }
+/* .is-pressed: a cancelled touchstart gets no :active on Android. */
+.fx-kbbar-key:active, .fx-kbbar-key.is-pressed { background: var(--hairline); }
 .fx-kbbar-done {
   flex: 0 0 auto;
   margin-left: auto;
-  height: 40px;
+  height: 44px;
   padding: 0 16px;
   border-radius: 10px;
   border: 0;
   background: transparent;
   color: var(--accent-text);
-  font: 600 15px/1 inherit;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
 }
+.fx-kbbar-done.is-pressed { background: var(--hairline); }
+@media (prefers-reduced-motion: reduce) { .fx-kbbar.fx-scope { transition: none; } }
 /* The focused field must be able to scroll clear of the bar. The floating dock
    and tab bar are NOT hidden here: in the apps `html.fx-kb-open` already does
    that, and in a browser hiding the dock made its add button unfocusable at the
    moment a closing sheet hands focus back to it. */
-html.fx-kbbar-open { scroll-padding-bottom: 72px; }
+html.fx-kbbar-open { scroll-padding-bottom: calc(var(--fx-kbbar-space, 56px) + 16px); }
+/* --fx-kbbar-space is the bar plus, in a browser, the keyboard under it (set
+   by KeyboardBar once the bar is up). Sheets end above it, so the field being
+   typed in and the sheet's Save or "Mark as paid" are never under it. */
+html.fx-kbbar-open .fx-sheet-overlay,
+html.fx-kbbar-open .fx-tx-overlay,
+html.fx-kbbar-open .fx-imp-overlay { bottom: var(--fx-kbbar-space, 0px); }
+html.fx-kbbar-open .fx-sheet-card,
+html.fx-kbbar-open .fx-tx-card,
+html.fx-kbbar-open .fx-imp-card { max-height: min(94dvh, 100%); }
 
 /* Large system font (html.fx-text-lg — src/native/bridge.ts syncTextZoom).
    WebView text zoom grows the text but not the viewport, so the app bar's one
