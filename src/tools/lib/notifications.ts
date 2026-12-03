@@ -53,11 +53,15 @@ export function buildNotifications(now = new Date()): FinNotification[] {
 
   // ── Budget / cashflow signals (monthly cadence via the month in the id) ──
   if (snap.netCashflow != null && snap.netCashflow < 0) {
+    // Track-only mode has no budget to trim, so point at where the money went.
+    const trackOnly = snap.budgetLinked === false;
     out.push({
       id: `overspend-${cm}`, tone: 'warn',
       title: 'You’ve overspent this month',
-      body: 'Spending is above income. Trimming one want gets you back to positive.',
-      icon: 'warn', href: '/tools/budget', weight: 100,
+      body: trackOnly
+        ? 'Spending is above income. The Expense Tracker shows where it went.'
+        : 'Spending is above income. Trimming one want gets you back to positive.',
+      icon: 'warn', href: trackOnly ? '/tools/expenses' : '/tools/budget', weight: 100,
     });
   }
   // The planned savings rate is a Budget Builder figure: not for track-only.

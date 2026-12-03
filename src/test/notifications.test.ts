@@ -3,6 +3,7 @@ import {
   buildNotifications, getUnreadCount, markAllRead, dismiss, clearNotificationState,
 } from '../tools/lib/notifications';
 import { currentMonth } from '../tools/lib/month';
+import { setBudgetLinked } from '../tools/lib/budgetLink';
 
 const CM = currentMonth();
 
@@ -30,6 +31,18 @@ describe('finance notifications', () => {
     const list = buildNotifications();
     expect(list.some((n) => n.tone === 'warn' && /overspent/i.test(n.title))).toBe(true);
     expect(getUnreadCount()).toBeGreaterThan(0);
+  });
+
+  it('points the overspend warning at the budget when linked, and at the Expense Tracker in track-only mode', () => {
+    seedOverspend();
+    const linked = buildNotifications().find((n) => /overspent/i.test(n.title))!;
+    expect(linked.href).toBe('/tools/budget');
+    expect(linked.body).toMatch(/Trimming one want/);
+
+    setBudgetLinked(false);
+    const track = buildNotifications().find((n) => /overspent/i.test(n.title))!;
+    expect(track.href).toBe('/tools/expenses');
+    expect(track.body).not.toMatch(/budget|Trimming/i);
   });
 
   it('markAllRead clears the unread count without removing the items', () => {
