@@ -201,6 +201,8 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
         return;
       }
       if (ev.key !== 'Tab') return;
+      // The voice screen keeps Tab to its own controls.
+      if (voiceOn.current) return;
       const nodes = cardRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
       if (!nodes || nodes.length === 0) return;
       const list = Array.from(nodes).filter((n) => n.offsetParent !== null || n === document.activeElement);

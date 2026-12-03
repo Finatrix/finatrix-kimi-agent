@@ -11,6 +11,7 @@ import {
 import { useReducedMotion } from '../../walkthrough/motion';
 import { useInertOutside } from '../../hooks/useInertOutside';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useCloseOnBack } from '../../hooks/useCloseOnBack';
 import { VoiceLangSelect } from './VoiceLangSelect';
 
 /**
@@ -25,8 +26,9 @@ import { VoiceLangSelect } from './VoiceLangSelect';
  * re-render React. Under reduced motion the ribbons become a still glow and a
  * plain level meter.
  *
- * Tap anywhere, the close button or Escape ends the conversation (the chat
- * panel lets Escape through while this is open). The chat behind is inert
+ * Tap anywhere, the close button, Escape or Back ends the conversation and
+ * leaves the chat open (the chat panel lets Escape through while this is open,
+ * and this screen owns the newest history entry). The chat behind is inert
  * while it shows, and focus goes back to the mic button when it closes.
  */
 
@@ -115,6 +117,7 @@ export function VoiceStage({ voice, id, returnFocus }: {
 
   useInertOutside(rootRef);
   useBodyScrollLock(true);
+  useCloseOnBack(() => stop('user'));
 
   useEffect(() => {
     const back = returnFocus?.current ?? returnTo;
@@ -124,6 +127,16 @@ export function VoiceStage({ voice, id, returnFocus }: {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        // Focus stays on this screen's two controls; everything behind is inert.
+        const items = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('select, button') ?? []);
+        if (!items.length) return;
+        e.preventDefault();
+        const at = items.indexOf(document.activeElement as HTMLElement);
+        const next = e.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : (at < 0 || at === items.length - 1 ? 0 : at + 1);
+        items[next].focus();
+        return;
+      }
       if (e.key !== 'Escape') return;
       e.preventDefault();
       stop('user');
@@ -176,6 +189,11 @@ export function VoiceStage({ voice, id, returnFocus }: {
     let lit = -1;
     let litIn: HTMLElement | null = null;
     let raf = 0;
+    // Nothing to draw for while the page is hidden (the conversation stops then too).
+    const onVisibility = () => {
+      cancelAnimationFrame(raf);
+      raf = document.visibilityState === 'hidden' ? 0 : requestAnimationFrame(frame);
+    };
     const frame = (now: number) => {
       const t = (now - t0) / 1000;
       const phase = phaseRef.current;
@@ -208,8 +226,10 @@ export function VoiceStage({ voice, id, returnFocus }: {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibility);
       ro?.disconnect();
       window.removeEventListener('resize', resize);
     };
@@ -300,7 +320,7 @@ const STAGE_STYLES = `
 .fx-voice-top{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:max(12px,env(safe-area-inset-left,0px));
   right:max(12px,env(safe-area-inset-right,0px));display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:2;}
 .fx-voice-lang{min-height:44px;max-width:min(60vw,260px);padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);
-  background:rgba(255,255,255,.06);color:rgba(255,255,255,.88);font:inherit;font-size:max(14px,var(--field-min-fs));text-overflow:ellipsis;}
+  background:rgba(255,255,255,.06);color:rgba(255,255,255,.88);font:inherit;font-size:max(16px,var(--field-min-fs));text-overflow:ellipsis;}
 .fx-voice-close{width:44px;height:44px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(255,255,255,.18);
   background:rgba(255,255,255,.08);color:#fff;cursor:pointer;padding:0;}
 .fx-voice-lang:focus-visible,.fx-voice-close:focus-visible{outline:2px solid #E2B654;outline-offset:2px;}
@@ -339,6 +359,10 @@ const STAGE_STYLES = `
 .fx-voice-meter{display:block;width:160px;height:4px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden;}
 .fx-voice-meter span{display:block;height:100%;background:#E2B654;transform-origin:left center;transform:scaleX(.04);}
 .fx-voice .fx-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .fx-voice{background:rgba(7,7,10,.9);}
+  .fx-voice-ans{background:rgba(30,26,18,.96);}
+}
 @keyframes fxVoiceIn{from{opacity:0}}
 @keyframes fxVoiceWord{from{opacity:0;filter:blur(5px)}}
 @keyframes fxVoiceCard{from{opacity:0;transform:translateY(14px)}}

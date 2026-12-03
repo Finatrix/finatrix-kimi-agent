@@ -7,13 +7,15 @@
  * It stays off, and the screen moves on its own, wherever it could get in the
  * way of listening:
  *  - unless the page already has the microphone, so it never adds a prompt;
- *  - on iPhone and iPad, where a second capture can cut the recogniser off.
+ *  - on phones and tablets (iPhone, iPad, Android), where a second capture
+ *    can cut the recogniser off or leave it hearing nothing. The apps there
+ *    get the level from the FxVoice plugin instead.
  */
 import { levelFromRms } from './ribbon';
 
-function isAppleTouch(): boolean {
+function isMobileBrowser(): boolean {
   const nav = navigator as Navigator & { maxTouchPoints?: number };
-  return /iP(hone|ad|od)/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && (nav.maxTouchPoints ?? 0) > 1);
+  return /iP(hone|ad|od)|Android/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && (nav.maxTouchPoints ?? 0) > 1);
 }
 
 async function micAlreadyAllowed(): Promise<boolean> {
@@ -33,7 +35,7 @@ export function startMicLevel(onLevel: (level: number) => void): () => void {
   void (async () => {
     try {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Ctx || !navigator.mediaDevices?.getUserMedia || isAppleTouch()) return;
+      if (!Ctx || !navigator.mediaDevices?.getUserMedia || isMobileBrowser()) return;
       if (!(await micAlreadyAllowed()) || stopped) return;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       const stopTracks = () => stream.getTracks().forEach((t) => t.stop());

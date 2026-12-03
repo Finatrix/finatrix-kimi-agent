@@ -3,13 +3,18 @@
  * as the microphone opens, a falling one as it ends, a light tap on start, a
  * tick on each change of state and a soft success at the end.
  *
- * The chimes are two short sine notes made on the spot (E5 and B5), so there
- * is no audio file to ship and nothing borrowed. On iPhone, Web Audio follows
- * the silent switch and the volume buttons, so the chimes do too. Haptics go
- * through `haptic()`, which already respects reduced motion.
+ * The chimes are FinatriX's own short audio files (./chimes): two sine notes,
+ * E5 659.25 Hz and B5 987.77 Hz, 90 ms apart, each with a 20 ms rise to gain
+ * 0.16 and a 500 ms fade; the falling chime plays them the other way round.
+ * They play through Web Audio, which on iPhone follows the silent switch and
+ * the volume buttons, and which the page's CSP allows (`media-src 'none'`
+ * rules out <audio>). Haptics go through `haptic()`, which already respects
+ * reduced motion.
  */
 import { haptic, type Haptic } from '../haptics';
 import type { VoiceSnapshot } from './conversation';
+import startChimeUrl from './chimes/voice-start.wav?url';
+import endChimeUrl from './chimes/voice-end.wav?url';
 
 export interface Cue {
   chime: 'up' | 'down' | null;
@@ -45,7 +50,30 @@ export function cueFor(prev: VoiceSnapshot, next: VoiceSnapshot): Cue {
 }
 
 type AudioCtor = typeof AudioContext;
+type Chime = 'up' | 'down';
 let audio: AudioContext | null = null;
+
+export const CHIME_URLS: Record<Chime, string> = { up: startChimeUrl, down: endChimeUrl };
+const loaded: Partial<Record<Chime, Promise<AudioBuffer | null>>> = {};
+
+/** A chime that is not ready this soon after its moment is skipped rather than played late. */
+const CHIME_LATE_MS = 300;
+
+function decode(ctx: AudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
+  // The callback form: older iPhones have no promise form.
+  return new Promise((resolve, reject) => { ctx.decodeAudioData(data, resolve, reject); });
+}
+
+function chimeBuffer(ctx: AudioContext, chime: Chime): Promise<AudioBuffer | null> {
+  return (loaded[chime] ??= fetch(CHIME_URLS[chime])
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    .then((data) => decode(ctx, data))
+    .catch(() => {
+      // Offline before it was ever fetched, say: try again next time.
+      delete loaded[chime];
+      return null;
+    }));
+}
 
 /** Call inside the tap that starts voice: browsers only let a page make sound after one. */
 export function primeChimes(): void {
@@ -54,36 +82,34 @@ export function primeChimes(): void {
     if (!Ctx) return;
     audio ??= new Ctx();
     void audio.resume().catch(() => {});
+    void chimeBuffer(audio, 'up');
+    void chimeBuffer(audio, 'down');
   } catch {
     audio = null;
   }
 }
 
-export const CHIME_NOTES = { up: [659.25, 987.77], down: [987.77, 659.25] } as const;
-
-/** Two notes 90 ms apart, each with a 20 ms rise and a 500 ms fade. */
-export function playChime(direction: 'up' | 'down'): void {
+export function playChime(chime: Chime): void {
   const ctx = audio;
-  if (!ctx || ctx.state !== 'running') return;
-  try {
-    const now = ctx.currentTime;
-    CHIME_NOTES[direction].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const at = now + i * 0.09;
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(0.16, at + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.5);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(at);
-      osc.stop(at + 0.55);
-    });
-  } catch {
-    /* no sound here; the screen and the voice still say what happened */
-  }
+  if (!ctx) return;
+  const asked = performance.now();
+  void chimeBuffer(ctx, chime).then((buffer) => {
+    if (!buffer || ctx.state !== 'running' || performance.now() - asked > CHIME_LATE_MS) return;
+    try {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start();
+    } catch {
+      /* no sound here; the screen and the voice still say what happened */
+    }
+  });
+}
+
+/** For tests: forget the context and the loaded chimes. */
+export function resetChimesForTest(): void {
+  audio = null;
+  for (const k of Object.keys(loaded) as Chime[]) delete loaded[k];
 }
 
 export function playCue(cue: Cue): void {

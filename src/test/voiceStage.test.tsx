@@ -1,14 +1,15 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import {
   RIBBONS, STILL_MIX, VoiceLiveFeed, blendMix, levelFromRms, levelTarget, newVoiceLive, ribbonAmp, ribbonY, smoothLevel,
   wordsSpoken, wordsWithStarts,
 } from '../lib/voice/ribbon';
-import { cueFor } from '../lib/voice/cues';
+import { CHIME_URLS, cueFor, playChime, primeChimes, resetChimesForTest } from '../lib/voice/cues';
 import { IDLE, startConversation, type VoiceSnapshot } from '../lib/voice/conversation';
-import type { ListenOutcome, VoiceEngine } from '../lib/voice/engine';
+import type { ListenOutcome, SpeakOutcome, VoiceEngine } from '../lib/voice/engine';
 import type { VoiceControls } from '../lib/voice/useVoiceConversation';
 import { VoiceStage } from '../tools/ui/VoiceStage';
+import { overlayEntryOnTop } from '../hooks/useCloseOnBack';
 
 /**
  * The full-screen voice mode ("Ribbon Wave"): the maths the ribbons draw from,
@@ -134,6 +135,57 @@ describe('voice cues', () => {
   });
 });
 
+describe('voice chimes', () => {
+  function fakeAudio(state: AudioContextState = 'running') {
+    const started: AudioBuffer[] = [];
+    const buffer = { duration: 0.64 } as AudioBuffer;
+    class Ctx {
+      state = state;
+      destination = {};
+      resume = vi.fn(async () => {});
+      decodeAudioData = vi.fn((_d: ArrayBuffer, ok: (b: AudioBuffer) => void) => ok(buffer));
+      createBufferSource() {
+        const src = { buffer: null as AudioBuffer | null, connect: vi.fn(), start: vi.fn(() => started.push(src.buffer!)) };
+        return src;
+      }
+    }
+    const fetchMock = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
+    vi.stubGlobal('AudioContext', Ctx);
+    vi.stubGlobal('fetch', fetchMock);
+    return { started, buffer, fetchMock };
+  }
+
+  afterEach(() => resetChimesForTest());
+
+  it('loads both of its own chime files in the tap that starts voice, once', async () => {
+    const { fetchMock } = fakeAudio();
+    primeChimes();
+    primeChimes();
+    await settle();
+    expect(fetchMock.mock.calls.map((c) => (c as unknown[])[0])).toEqual([CHIME_URLS.up, CHIME_URLS.down]);
+    expect(CHIME_URLS.up).toMatch(/voice-start.*\.wav/);
+    expect(CHIME_URLS.down).toMatch(/voice-end.*\.wav/);
+  });
+
+  it('plays a chime once loaded, and nothing before the first tap or while sound is held back', async () => {
+    const audio = fakeAudio();
+    playChime('up');
+    await settle();
+    expect(audio.started).toHaveLength(0);
+    primeChimes();
+    playChime('up');
+    await settle();
+    expect(audio.started).toEqual([audio.buffer]);
+
+    resetChimesForTest();
+    const held = fakeAudio('suspended');
+    primeChimes();
+    playChime('down');
+    await settle();
+    expect(held.started).toHaveLength(0);
+  });
+});
+
 describe('voice states', () => {
   function engineWith(heard: ListenOutcome[]) {
     const engine: VoiceEngine = {
@@ -213,6 +265,35 @@ describe('voice states', () => {
     c.stop('user');
     report?.(0.7);
     expect(levels).toEqual([0.5]);
+  });
+
+  it('stops reading aloud at once when interrupted, and listens no more', async () => {
+    const states: VoiceSnapshot[] = [];
+    const words: number[] = [];
+    let word: ((start: number) => void) | undefined;
+    let finish: ((o: 'interrupted') => void) | undefined;
+    const base = engineWith([{ kind: 'heard', text: 'how much on food' }]);
+    const engine: VoiceEngine = {
+      ...base,
+      speak: vi.fn((_t, _l, onWord) => { word = onWord; return new Promise<SpeakOutcome>((r) => { finish = r; }); }),
+      cancelSpeaking: vi.fn(() => finish?.('interrupted')),
+    };
+    const c = startConversation({
+      engine, lang: () => 'en-IN',
+      ask: async () => ({ spoken: 'Food is at 2,400 this month.', failed: false }),
+      onChange: (s) => states.push(s),
+      onWord: (w) => words.push(w),
+    });
+    await settle();
+    expect(states[states.length - 1].phase).toBe('speaking');
+    word?.(0);
+    c.stop('user');
+    word?.(5);
+    await settle();
+    expect(engine.cancelSpeaking).toHaveBeenCalled();
+    expect(words).toEqual([0]);
+    expect(states[states.length - 1]).toMatchObject({ phase: 'idle', ended: 'user', reply: '' });
+    expect(base.listen).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -315,6 +396,52 @@ describe('voice screen', () => {
     const css = document.querySelector('.fx-voice style')!.textContent!;
     expect(css).toMatch(/\.fx-voice-close\{width:44px;height:44px/);
     expect(css).toMatch(/\.fx-voice-lang\{min-height:44px/);
-    expect(css).toMatch(/font-size:max\(14px,var\(--field-min-fs\)\)/);
+    expect(css).toMatch(/font-size:max\(16px,var\(--field-min-fs\)\)/);
+  });
+
+  it('keeps Tab on its own two controls', () => {
+    reduceMotion(false);
+    render(<VoiceStage voice={controls()} id="t" />);
+    const close = screen.getByRole('button', { name: 'Stop talking' });
+    const lang = screen.getByLabelText('Language you speak');
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(lang).toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(lang).toHaveFocus();
+  });
+
+  it('ends the conversation on Back, leaving the chat open', async () => {
+    reduceMotion(false);
+    const voice = controls();
+    render(<VoiceStage voice={voice} id="t" />);
+    // Earlier screens in this file took their own entries off; let that land first.
+    await waitFor(() => expect(overlayEntryOnTop()).toBe(true));
+    window.history.back();
+    await waitFor(() => expect(voice.stop).toHaveBeenCalledWith('user'));
+  });
+
+  it('stops drawing while the page is hidden, and starts again when it shows', () => {
+    reduceMotion(false);
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame');
+    const request = vi.spyOn(window, 'requestAnimationFrame');
+    render(<VoiceStage voice={controls()} id="t" />);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const before = request.mock.calls.length;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(cancel).toHaveBeenCalled();
+    expect(request.mock.calls.length).toBe(before);
+    hidden.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(request.mock.calls.length).toBe(before + 1);
+    hidden.mockRestore();
+  });
+
+  it('has no text field, so the key bar never shows over it', () => {
+    reduceMotion(false);
+    render(<VoiceStage voice={controls({ phase: 'speaking', reply: 'An answer.' })} id="t" />);
+    expect(document.querySelector('.fx-voice input, .fx-voice textarea, .fx-voice [contenteditable]')).toBeNull();
   });
 });
