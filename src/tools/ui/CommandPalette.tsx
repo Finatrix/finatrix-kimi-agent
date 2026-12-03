@@ -330,7 +330,7 @@ const STYLES = `
   border-bottom:1px solid var(--hair2);}
 .fx-cmdk-lead{color:var(--ink3);flex:0 0 auto;}
 .fx-cmdk-input{flex:1 1 auto;min-width:0;background:transparent;border:0;outline:none;
-  color:var(--ink);font:inherit;font-size:15px;padding:4px 0;}
+  color:var(--ink);font:inherit;font-size:max(15px, var(--field-min-fs));padding:4px 0;}
 .fx-cmdk-input::placeholder{color:var(--ink3);}
 .fx-cmdk-close{flex:0 0 auto;font-family:var(--mono,ui-monospace,monospace);font-size:11px;
   letter-spacing:.06em;color:var(--ink3);background:var(--fill-05);border:1px solid var(--hair2);

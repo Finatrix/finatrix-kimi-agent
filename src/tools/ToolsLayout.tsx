@@ -88,7 +88,7 @@ function CurrencySelect({ className, tour }: { className?: string; tour?: string
       data-tour={tour}
       style={{
         flex: '0 0 auto',
-        fontSize: 12,
+        fontSize: 'max(12px, var(--field-min-fs))',
         fontWeight: 600,
         color: 'var(--ink)',
         background: 'var(--card)',

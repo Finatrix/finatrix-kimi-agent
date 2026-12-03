@@ -2642,7 +2642,7 @@ function CategoryBudgetsCard({
             <select
               id="fx-catsort"
               className="fs"
-              style={{ width: 'auto', minWidth: 150, height: 34, fontSize: 12 }}
+              style={{ width: 'auto', minWidth: 150, height: 34, fontSize: 'max(12px, var(--field-min-fs))' }}
               value={sort}
               onChange={(e) => changeSort(e.target.value as CatSort)}
             >
