@@ -2,7 +2,7 @@ import { AiMonthScope } from '../ui/AiMonthScope';
 import { readBudgetMonth } from '../lib/budgetEvidence';
 import { NEW_EXPENSE_PARAM } from '../lib/widgetLinks';
 import {
-  Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type RefObject,
+  Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -43,7 +43,7 @@ import AuditTrail from '../ui/AuditTrail';
 import { QuickAddBar } from '../ui/QuickAddBar';
 import { learnCategoryWords, type QuickAddResult } from '../lib/quickAdd';
 import { computeCommitments } from '../lib/commitments';
-import { ymdLocal } from '../../lib/date';
+import { weekdaysFromStart, weekStartDay, ymdLocal } from '../../lib/date';
 import { haptic } from '../../lib/haptics';
 import { allCategories, SECTION_LABEL, type SectionedCats, type CatKey, type BudgetStore } from '../lib/budget';
 import { loadCatViewFor } from '../lib/budgetCatsMonth';
@@ -132,6 +132,13 @@ export default function ExpensePage() {
 
   const { notify } = useOptionalToast();
   const [items, setItems] = useState<ExpenseItem[]>(() => loadExpenses());
+  /**
+   * The ledger as last committed, ahead of the re-render. Deletes land from
+   * animation timers, and two landing before React re-renders each filtered
+   * the same stale `items`: the second wrote the first row back (m48).
+   */
+  const latestItems = useRef(items);
+  useLayoutEffect(() => { latestItems.current = items; }, [items]);
   /** The change history. Written by `commit`, read only by the History tab. */
   const [audit, setAudit] = useState<AuditEntry[]>(() => loadAuditLog());
   const [selMonth, setSelMonth] = useState(currentMonth());
@@ -204,15 +211,12 @@ export default function ExpensePage() {
   );
 
   /**
-   * The category a fresh entry starts on — the one this user logs most, with
-   * the first category as the fallback for a ledger with no history yet.
-   *
-   * This used to be a selection held on the page, driven by a 23-tile grid that
-   * sat below the quick-add line. The grid is gone (the full sheet owns that
-   * job now), and "whatever happens to be first" is a worse default than "what
-   * you always pick" for both the sheet and an unrecognised quick-add line.
+   * The category a fresh entry starts on — the one this user logs most. A
+   * ledger with no history yet has none: the person chooses. Falling back to
+   * the first category filed every unrecognised spend as Rent, silently
+   * inflating Needs (M14).
    */
-  const defaultCatKey = recentCatKeys[0] ?? flatCats[0]?.k ?? '';
+  const defaultCatKey = recentCatKeys[0] ?? '';
 
   /**
    * What the ledger has already taught the quick-add line.
@@ -381,6 +385,7 @@ export default function ExpensePage() {
       return false;
     }
 
+    latestItems.current = next;
     setItems(next);
     if (events.length) setAudit(recordAudit(events));
     // Sync merges the ledger, so a row missing here means nothing to another
@@ -411,7 +416,9 @@ export default function ExpensePage() {
   const addFromQuickAdd = (parsed: QuickAddResult): boolean => {
     const category = parsed.category || defaultCatKey;
     if (!category) {
-      notify('Add a category in Budget Builder before logging a spend.', 'error');
+      notify(flatCats.length > 0
+        ? 'Name the category too, like “340 groceries”, or use Add an expense to choose one.'
+        : 'Add a category in Budget Builder before logging a spend.', 'error');
       haptic('warn');
       return false;
     }
@@ -558,9 +565,10 @@ export default function ExpensePage() {
   };
 
   const deleteTransaction = (id: string) => {
-    const victim = items.find((e) => e.id === id);
+    const current = latestItems.current;
+    const victim = current.find((e) => e.id === id);
     if (!victim) return;
-    commit(items.filter((e) => e.id !== id), [auditEvent('delete', victim)]);
+    commit(current.filter((e) => e.id !== id), [auditEvent('delete', victim)]);
     haptic('remove');
     setModalOpen(false);
     setEditing(null);
@@ -756,11 +764,12 @@ export default function ExpensePage() {
   const bulkDelete = (ids: string[]) => {
     if (ids.length === 0) return;
     const set = new Set(ids);
-    const victims = items.filter((e) => set.has(e.id));
+    const current = latestItems.current;
+    const victims = current.filter((e) => set.has(e.id));
     if (!victims.length) return;
     const batch = batchIdFor(victims.length);
     commit(
-      items.filter((e) => !set.has(e.id)),
+      current.filter((e) => !set.has(e.id)),
       victims.map((v) => auditEvent('delete', v, { batch })),
     );
     haptic('remove');
@@ -1230,10 +1239,7 @@ export default function ExpensePage() {
           editing={editing}
           cats={flatCats}
           sym={sym}
-          // Only a category from the person's own history is preselected. With
-          // none, they choose: the first category (Rent) was being filed
-          // silently (M14).
-          defaultCat={recentCatKeys[0] ?? ''}
+          defaultCat={defaultCatKey}
           copy={editingCopy}
           recentCats={recentCatKeys}
           learned={learnedWords}
@@ -1495,7 +1501,7 @@ function OverviewTab({
         <Kpi
           v={cfmt(r.monthlySpent)}
           l={isFutureMonth ? 'Scheduled' : 'Money out'}
-          sub={r.monthlySpent - r.spendableSpent > 0.005
+          sub={!isFutureMonth && r.monthlySpent - r.spendableSpent > 0.005
             ? `${cfmt(r.monthlySpent - r.spendableSpent)} of it saved or invested`
             : undefined}
         />
@@ -1672,7 +1678,7 @@ function OverviewTab({
           onToggle={() => onFlipPanel('insights')}
           tour="expenses-insights"
         >
-          <div style={{ display: 'grid', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}>
             {insights.map((ins) => (
               <InsightCard key={ins.id} insight={ins} />
             ))}
@@ -1836,7 +1842,7 @@ function AnalyticsTab({
   // "Daily spending": the same consumption `splitOutflow` counts, so the
   // busiest day is never the day the SIP went out (M11).
   const heatmap = useMemo(
-    () => computeDailyHeatmap(splitOutflow(items, new Set(catMeta.keys()), catMeta).consumed, selMonth),
+    () => computeDailyHeatmap(splitOutflow(items, new Set(catMeta.keys()), catMeta).consumed, selMonth, HEATMAP_WEEK_START),
     [items, selMonth, catMeta],
   );
   const summary = useMemo(() => computeAnalyticsSummary(items, catMeta), [items, catMeta]);
@@ -1849,7 +1855,7 @@ function AnalyticsTab({
     <>
       {/* Summary stats */}
       <div className="dash-grid" style={{ marginBottom: 14 }} data-tour="expenses-analytics">
-        <Kpi v={cfmt(summary.avgPerMonth)} l="Avg per month" />
+        <Kpi v={cfmt(summary.avgPerMonth)} l="Avg money out a month" />
         <Kpi v={cfmt(summary.avgPerTransaction)} l="Avg per transaction" />
         <Kpi v={String(summary.txCountAllTime)} l="Total transactions" />
         <Kpi v={`${summary.monthsTracked} mo`} l="Months tracked" />
@@ -1873,7 +1879,7 @@ function AnalyticsTab({
           {summary.topCategory && (
             <div className="fx-streak" style={{ flex: 1 }}>
               <Icon name="pie" size={14} style={{ color: 'var(--gold)' }} />
-              <span>Top category: <b>{summary.topCategory.label}</b> ({cfmt(summary.topCategory.total)})</span>
+              <span>Top spending category: <b>{summary.topCategory.label}</b> ({cfmt(summary.topCategory.total)})</span>
             </div>
           )}
         </div>
@@ -2230,7 +2236,7 @@ function RecurringTab({
         </>
       ) : (
         <p className="note" style={{ margin: '0 0 14px' }} data-tour="expenses-recurring">
-          An expense marked recurring becomes a pattern, with a monthly estimate, once it is logged in a second month.
+          A spend becomes a pattern, with a monthly estimate, once it repeats.
         </p>
       )}
 
@@ -2402,7 +2408,7 @@ function Kpi({ v, l, color, sub }: { v: string; l: string; color?: string; sub?:
     <div className="stat-cell">
       <div className="v" style={color ? { color } : undefined}>{v}</div>
       <div className="l">{l}</div>
-      {sub && <div className="l" style={{ marginTop: 2, color: 'var(--ink3)' }}>{sub}</div>}
+      {sub && <div className="l" style={{ marginTop: 2 }}>{sub}</div>}
     </div>
   );
 }
@@ -2586,7 +2592,8 @@ function InsightCard({ insight }: { insight: SpendingInsight }) {
       border: `1px solid color-mix(in srgb, ${color} 20%, transparent)`,
     }}>
       <Icon name={insight.icon} size={18} style={{ color, flexShrink: 0, marginTop: 1 }} />
-      <div style={{ minWidth: 0 }}>
+      {/* A merchant is one long word as often as not (M39). */}
+      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', marginBottom: 2 }}>{insight.title}</div>
         <div style={{ fontSize: 12, color: 'var(--ink2)', lineHeight: 1.5 }}>{insight.body}</div>
         {/* The takeaway, always on screen.
@@ -3120,7 +3127,9 @@ function Trend12Chart({ trend, cfmt, code, theme }: { trend: MonthlyTrend[]; cfm
 
 /* ── Daily heatmap ── */
 
-const DOW_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+/** The reader's first weekday, as on the Calendar (m131). */
+const HEATMAP_WEEK_START = weekStartDay();
+const DOW_LABELS = weekdaysFromStart(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], HEATMAP_WEEK_START);
 
 /**
  * Intensity ceiling for a day's swatch.

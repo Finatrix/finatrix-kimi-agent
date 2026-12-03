@@ -23,6 +23,14 @@ async function openAddModal(page: Page) {
   if (await add.isVisible().catch(() => false)) await add.click();
   else await emptyCta.click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  await chooseCategory(page);
+}
+
+/** A fresh ledger has no default category (M14): choose one, as a person must. */
+async function chooseCategory(page: Page) {
+  const rent = page.getByRole('dialog').getByRole('button', { name: 'Rent (Needs)' });
+  await rent.click();
+  await expect(rent).toHaveAttribute('aria-pressed', 'true');
 }
 
 /**
@@ -38,6 +46,7 @@ async function openAddSheetFromCard(page: Page) {
   await page.getByRole('button', { name: 'Add an expense' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await chooseCategory(page);
   return dialog;
 }
 
@@ -338,4 +347,120 @@ test('add-transaction submit is reachable on a mobile viewport', async ({ page }
   const submit = page.getByRole('dialog').getByRole('button', { name: 'Add transaction' });
   await expect(submit).toBeVisible();
   await expect(submit).toBeInViewport();
+});
+
+/* ── Phone touch and layout (2.0.1: M12, M15, M39, m59, m62, m77) ─────────── */
+
+const LONG_NAME = 'Supercalifragilisticexpialidocious_Merchant_Name_That_Goes_On';
+
+/** A ledger on this month and last, with a long unbroken name and paise. */
+async function seedPhoneLedger(page: Page) {
+  await page.goto('/tools/expenses');
+  await page.evaluate((name) => {
+    localStorage.clear();
+    const d = new Date();
+    const ym = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`;
+    const m = ym(d);
+    const prev = ym(new Date(d.getFullYear(), d.getMonth() - 1, 1));
+    const rows = [
+      { id: 'a', amount: 1200.5, category: 'subscriptions', date: `${m}-01`, merchant: name, recurring: true },
+      { id: 'b', amount: 1200.5, category: 'subscriptions', date: `${prev}-01`, merchant: name, recurring: true },
+    ];
+    for (let i = 0; i < 24; i++) rows.push({ id: `g${i}`, amount: 99999.99 - i, category: 'groceries', date: `${prev}-${String((i % 27) + 2).padStart(2, '0')}`, merchant: `Shop ${i}`, recurring: false });
+    localStorage.setItem('fx_expenses', JSON.stringify(rows));
+  }, LONG_NAME);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /Your money, tracked and understood/i })).toBeVisible();
+}
+
+test.describe('on a phone', () => {
+  test.skip(({ hasTouch }) => !hasTouch, 'touch and phone-layout checks');
+
+  test('tapping a heatmap day shows its detail (M12)', async ({ page }) => {
+    await seedPhoneLedger(page);
+    await page.getByRole('tab', { name: 'Analytics' }).tap();
+    const day = page.getByRole('button', { name: /^1 [A-Z][a-z]+ \d{4}: ₹1,201/ });
+    await day.tap();
+    await expect(day).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.fx-hm-read')).toContainText('1 transaction');
+  });
+
+  test('long names never push the page sideways (M39)', async ({ page }) => {
+    await seedPhoneLedger(page);
+    for (const tab of ['Overview', 'Analytics', 'Recurring']) {
+      await page.getByRole('tab', { name: tab }).tap();
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(sideways, `${tab} scrolls sideways`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test('rows show the whole amount, paise and all, and bulk actions are full-size targets (m55, m59, m77)', async ({ page }) => {
+    await seedPhoneLedger(page);
+    const card = page.locator('.card', { hasText: 'Transactions' });
+    const amount = card.locator('.tx-amt', { hasText: '₹1,200.50' }).first();
+    await expect(amount).toBeVisible();
+    // Not clipped by the row: every pixel of the figure is inside its clipping box.
+    const clipped = await amount.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (s.overflowX !== 'visible') {
+          const b = p.getBoundingClientRect();
+          return r.right > b.right + 0.5 || r.left < b.left - 0.5;
+        }
+      }
+      return false;
+    });
+    expect(clipped).toBe(false);
+
+    await card.getByRole('button', { name: 'Select', exact: true }).tap();
+    await card.getByLabel('Select all shown').tap();
+    for (const btn of await card.locator('.tx-bulkbtn').all()) {
+      const box = await btn.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('the + steps aside while scrolling down over figures and comes back on the way up (m62)', async ({ page }) => {
+    await seedPhoneLedger(page);
+    const dock = page.locator('.fx-add-dock');
+    await expect(dock).not.toHaveClass(/is-away/);
+    const scrollBy = (top: number) => page.evaluate((y) => window.scrollBy({ top: y, behavior: 'instant' }), top);
+    await scrollBy(900);
+    await expect(dock).toHaveClass(/is-away/);
+    await expect(dock).toHaveCSS('opacity', '0');
+    await scrollBy(-300);
+    await expect(dock).not.toHaveClass(/is-away/);
+  });
+
+  test('Duplicate saves nothing until the copy is confirmed (M15)', async ({ page }) => {
+    await seedPhoneLedger(page);
+    const before = await page.evaluate(() => JSON.parse(localStorage.getItem('fx_expenses') || '[]').length);
+    const card = page.locator('.card', { hasText: 'Transactions' });
+    // On a phone, Duplicate is in the row's edit sheet.
+    const duplicate = async () => {
+      await card.getByRole('button', { name: new RegExp(`^Edit ${LONG_NAME}`) }).first().tap();
+      await page.getByRole('dialog', { name: 'Edit transaction' }).getByRole('button', { name: 'Duplicate' }).tap();
+      return page.getByRole('dialog', { name: 'Duplicate transaction' });
+    };
+    await (await duplicate()).getByRole('button', { name: 'Cancel' }).tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fx_expenses') || '[]').length)).toBe(before);
+
+    await (await duplicate()).getByRole('button', { name: 'Add copy' }).tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fx_expenses') || '[]').length)).toBe(before + 1);
+  });
+
+  test('the first tap on a category after typing an amount lands (keybar)', async ({ page }) => {
+    await gotoFresh(page);
+    await page.getByRole('button', { name: 'Add an expense' }).tap();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(/^Amount/).tap();
+    await dialog.getByLabel(/^Amount/).fill('42');
+    await expect(page.getByRole('toolbar', { name: 'Formula keys' })).toBeVisible();
+    const groceries = dialog.getByRole('button', { name: 'Groceries (Needs)' });
+    await groceries.tap();
+    await expect(groceries).toHaveAttribute('aria-pressed', 'true');
+  });
 });

@@ -158,6 +158,7 @@ export function QuickAddBar({ cats, learned, cfmt, now, onAdd, fallbackCategory,
                 )}
               </span>
             )}
+            {!cat && <span className="fx-qa-chip">No category yet: add a word like “groceries”</span>}
             <span className="fx-qa-chip">{fmtDay(parsed.date, now)}</span>
             {parsed.paymentMethod && <span className="fx-qa-chip">{parsed.paymentMethod}</span>}
             {parsed.tags?.map((t) => <span key={t} className="fx-qa-chip">#{t}</span>)}

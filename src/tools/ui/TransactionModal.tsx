@@ -964,7 +964,9 @@ export default function TransactionModal({
                 )
               )
             )}
-            {err('category') && <div className="fx-tx-err" role="alert">{errors.category}</div>}
+            {/* Checked against the category in effect, so a suggestion that
+                lands after a failed submit clears the message too. */}
+            {err('category') && !cats.some((c) => c.k === selectedCategory) && <div className="fx-tx-err" role="alert">{errors.category}</div>}
           </fieldset>
 
           {!toGroup && <>

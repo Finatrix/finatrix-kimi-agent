@@ -201,6 +201,7 @@ describe('an import the device cannot save', () => {
     const add = () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add an expense' }));
       const dialog = screen.getByRole('dialog');
+      fireEvent.click(dialog.querySelector('button[aria-label="Rent (Needs)"]')!);
       fireEvent.change(dialog.querySelector('input[inputmode="decimal"], input[name="amount"], input')!, { target: { value: '500' } });
       fireEvent.click(screen.getByRole('button', { name: 'Add transaction' }));
     };

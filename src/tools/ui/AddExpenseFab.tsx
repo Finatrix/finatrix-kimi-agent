@@ -40,7 +40,8 @@ import { useDockSlot } from './dockSlots';
  */
 export function AddExpenseFab({ onAdd }: { onAdd: () => void }) {
   const slot = useDockSlot('add');
-  const away = useAwayWhileReading(!slot);
+  // Docked or not: in the dock it still sits over the right-hand figures.
+  const away = useAwayWhileReading();
   // The extra foot-of-page padding is only for the un-docked fallback, where
   // this button stacks above the assistant.
   useEffect(() => {
@@ -91,10 +92,9 @@ export function AddExpenseFab({ onAdd }: { onAdd: () => void }) {
  * the page (where room is reserved for it), and whenever it has keyboard focus
  * (tools.css).
  */
-function useAwayWhileReading(enabled: boolean): boolean {
+function useAwayWhileReading(): boolean {
   const [away, setAway] = useState(false);
   useEffect(() => {
-    if (!enabled) return;
     let lastY = window.scrollY;
     const onScroll = () => {
       const y = window.scrollY;
@@ -106,7 +106,7 @@ function useAwayWhileReading(enabled: boolean): boolean {
       lastY = y;
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { window.removeEventListener('scroll', onScroll); setAway(false); };
-  }, [enabled]);
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   return away;
 }
