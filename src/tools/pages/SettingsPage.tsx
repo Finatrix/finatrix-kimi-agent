@@ -130,8 +130,8 @@ export default function SettingsPage() {
 
         {detected && (
           <p className="note" style={{ marginTop: 10 }}>
-            We guessed {market.name} from your language settings. It is only a guess — picking it yourself makes
-            it stick.
+            We guessed {market.name} from your device’s region and time zone. It is only a guess — picking it
+            yourself makes it stick.
           </p>
         )}
 

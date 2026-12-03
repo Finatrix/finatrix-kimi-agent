@@ -79,34 +79,77 @@ const ZONE_TO_MARKET: Readonly<Record<string, MarketId>> = {
 };
 
 /**
- * Best guess at the user's market from the browser, or null when nothing points
+ * English locales whose region names a spelling, not a country of residence.
+ *
+ * "English (United States)" is the factory default on most Android phones sold
+ * worldwide, and "English (United Kingdom)" is the usual pick for British
+ * spelling. Read as a country, an Indian phone left on either was shown US or
+ * UK rules beside rupee amounts. So these two only decide when the time zone
+ * names no market; any other region (en-IN, hi-IN, en-AE, en-AU…) is trusted.
+ */
+const SPELLING_LOCALES: ReadonlySet<string> = new Set(['en-US', 'en-GB']);
+
+/** What the device says about where it is. Injected so detection is testable. */
+export interface DeviceRegionHints {
+  /** Preferred languages, most preferred first (`navigator.languages`). */
+  languages: readonly (string | undefined)[];
+  /** The IANA time zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). */
+  timeZone?: string;
+}
+
+function browserHints(): DeviceRegionHints {
+  let languages: readonly (string | undefined)[] = [];
+  let timeZone: string | undefined;
+  try {
+    if (typeof navigator !== 'undefined') {
+      languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    }
+  } catch { /* no languages */ }
+  try {
+    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch { /* no time zone */ }
+  return { languages, timeZone };
+}
+
+/**
+ * Best guess at the user's market from the device, or null when nothing points
  * anywhere. Never consults storage — `loadMarket` does that, and keeping the two
  * apart is what makes this testable.
+ *
+ * Order: a device region that names a country (`en-IN`, `hi-IN`), then the
+ * time zone (`Asia/Kolkata` → India), then a spelling-only English region
+ * (`en-US`, `en-GB`). The guess is one market, so its rules and its currency
+ * always belong to the same country.
  */
-export function detectMarket(): MarketId | null {
-  if (typeof navigator === 'undefined' && typeof Intl === 'undefined') return null;
+export function detectMarket(hints: DeviceRegionHints = browserHints()): MarketId | null {
+  let spellingGuess: MarketId | null = null;
 
-  // 1. An explicit region subtag in the browser's language ("en-GB" → GB).
-  try {
-    const languages = navigator?.languages?.length ? navigator.languages : [navigator?.language];
-    for (const tag of languages) {
-      if (!tag) continue;
-      const region = new Intl.Locale(tag).region?.toUpperCase();
-      if (region && REGION_TO_MARKET[region]) return REGION_TO_MARKET[region];
+  // 1. A region subtag in the device's languages ("en-IN" → IN).
+  for (const tag of hints.languages) {
+    if (!tag) continue;
+    let locale: Intl.Locale;
+    try {
+      locale = new Intl.Locale(tag);
+    } catch {
+      continue;
     }
-  } catch {
-    /* fall through to the time zone */
+    const region = locale.region?.toUpperCase();
+    const market = region ? REGION_TO_MARKET[region] : undefined;
+    if (!market) continue;
+    if (SPELLING_LOCALES.has(`${locale.language}-${region}`)) {
+      spellingGuess ??= market;
+      continue;
+    }
+    return market;
   }
 
-  // 2. The IANA time zone, which survives a language set to plain "en".
-  try {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (zone && ZONE_TO_MARKET[zone]) return ZONE_TO_MARKET[zone];
-  } catch {
-    /* fall through */
-  }
+  // 2. The IANA time zone, which survives a language set to plain "en" or to
+  //    the phone's default "English (United States)".
+  const zoneMarket = hints.timeZone ? ZONE_TO_MARKET[hints.timeZone] : undefined;
+  if (zoneMarket) return zoneMarket;
 
-  return null;
+  // 3. A spelling-only region, when nothing better was found.
+  return spellingGuess;
 }
 
 /** What the user actually chose, or null if they never have. */
