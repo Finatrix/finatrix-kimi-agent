@@ -53,6 +53,8 @@ function CheckRow({ label, hint, checked, onChange }: {
 }
 
 const BLOCKED = 'Notifications are blocked for FinatriX. Allow them in your device settings, then turn this on again.';
+/** After a "no" in the apps: the system will not ask again, so say where the switch is. */
+const BLOCKED_APP = 'Notifications are off for FinatriX, so no reminders will arrive. To get them, open your phone’s Settings, go to Apps › FinatriX › Notifications and allow notifications.';
 
 /**
  * Turning reminders on is the one place the system permission prompt is
@@ -78,25 +80,44 @@ export function RemindersCard() {
 function NativeRemindersCard() {
   const [prefs, update] = useReminderPrefs();
   const [permission, setPermission] = useState<ReminderPermission | null>(null);
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     let live = true;
-    void reminderPermission().then((p) => { if (live) setPermission(p); });
-    return () => { live = false; };
+    const check = () => void reminderPermission().then((p) => { if (live) setPermission(p); });
+    check();
+    // Coming back from the phone's Settings is how a "no" becomes a "yes".
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { live = false; document.removeEventListener('visibilitychange', onVisible); };
   }, []);
+
+  // Raised only from this tap or the dashboard's "Turn on reminders". Saving
+  // the answer re-plans (useReminderSync), which schedules once it is a yes.
+  const turnOn = async () => {
+    setAsking(true);
+    setPermission(await enable(prefs, update));
+    setAsking(false);
+  };
 
   return (
     <div className="fx-reminders">
       <p className="note" style={{ marginTop: 0 }}>
-        FinatriX sends up to three short notifications a day: a money thought in the morning, a nudge
+        FinatriX can send up to three short notifications a day: a money thought in the morning, a nudge
         around lunchtime and a reminder to add your spending. None of them has an amount in it, and
         they stop by themselves if FinatriX is not opened for a week.
       </p>
+      {permission === 'prompt' && (
+        <button type="button" className="btn btn-sm" onClick={() => void turnOn()} disabled={asking}>
+          {asking ? 'Asking…' : 'Turn on reminders'}
+        </button>
+      )}
       {permission === 'denied' && (
         <p className="note" role="alert" style={{ color: 'var(--red)' }}>
-          Notifications are blocked for FinatriX on this device. Allow them in your device settings to receive them.
+          {BLOCKED_APP}
         </p>
       )}
+      {permission === 'granted' && <p className="note" role="status">Reminders are on.</p>}
       <TimeField
         id="fx-reminder-morning-time" label="Morning time"
         hour={prefs.morningHour} minute={prefs.morningMinute}
@@ -205,17 +226,20 @@ function BrowserRemindersCard() {
 export function ReminderPrompt() {
   const [prefs, update] = useReminderPrefs();
   const [message, setMessage] = useState('');
-  const [supported, setSupported] = useState(false);
+  const [permission, setPermission] = useState<ReminderPermission | null>(null);
   const native = isNativeApp();
 
   useEffect(() => {
     let live = true;
-    void reminderPermission().then((p) => { if (live) setSupported(p !== 'unsupported'); });
+    void reminderPermission().then((p) => { if (live) setPermission(p); });
     return () => { live = false; };
   }, []);
 
-  // The apps do not ask: notifications are not optional there.
-  if (native || prefs.enabled !== null || !supported) return message ? <p className="note" role="alert">{message}</p> : null;
+  // Asked once, from a tap, never on launch. The apps skip it once the phone
+  // already has an answer: a yes needs nothing, a no is explained in Settings.
+  const ask = prefs.enabled === null && permission !== null && permission !== 'unsupported'
+    && (!native || permission === 'prompt');
+  if (!ask) return message ? <p className="note" role="alert">{message}</p> : null;
 
   return (
     <aside className="card fx-reminder-prompt" aria-label="Daily reminders" data-tour="dashboard-reminders">
@@ -223,13 +247,18 @@ export function ReminderPrompt() {
         <b>Want a little nudge through the day?</b>
         <p className="note">
           Up to three short notifications: a money thought at 8 am, a nudge around lunchtime, and a reminder
-          at 8 pm to add your spending (skipped when you already have). Change or switch off any of them in Settings.
+          at 8 pm to add your spending (skipped when you already have). {native
+            ? 'Change their times in Settings.'
+            : 'Change or switch off any of them in Settings.'}
         </p>
       </div>
       <div className="fx-reminder-prompt-actions">
         <button
           type="button" className="btn btn-sm"
-          onClick={() => void enable(prefs, update).then((p) => { if (p !== 'granted') setMessage(BLOCKED); })}
+          onClick={() => void enable(prefs, update).then((p) => {
+            setPermission(p);
+            if (p !== 'granted') setMessage(native ? BLOCKED_APP : BLOCKED);
+          })}
         >
           Turn on reminders
         </button>
