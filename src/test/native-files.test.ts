@@ -7,7 +7,7 @@ const { saveFile, shareText, copyText } = vi.hoisted(() => ({
 }));
 vi.mock('@capacitor/core', () => ({ registerPlugin: () => ({ saveFile, shareText, copyText }) }));
 
-import { EXPORT_FAILED, copyNativeText, saveNativeFile, shareNativeText } from '../native/files';
+import { EXPORT_FAILED, QUEUE_RELEASE_MS, copyNativeText, saveNativeFile, shareNativeText } from '../native/files';
 
 describe('native file export', () => {
   beforeEach(() => saveFile.mockClear());
@@ -81,5 +81,28 @@ describe('native file export', () => {
     await expect(copyNativeText('hello')).resolves.toBe(true);
     copyText.mockRejectedValueOnce(new Error('no'));
     await expect(copyNativeText('hello')).resolves.toBe(false);
+  });
+});
+
+describe('export queue', () => {
+  it('releases the chain after a sheet that never settles, without settling that caller', async () => {
+    vi.useFakeTimers();
+    try {
+      saveFile.mockReset();
+      saveFile.mockImplementationOnce(() => new Promise(() => undefined));
+      saveFile.mockResolvedValue({ saved: true });
+      let stuckSettled = false;
+      void saveNativeFile(new Blob(['a']), 'a.csv').then(() => { stuckSettled = true; }, () => { stuckSettled = true; });
+      await vi.advanceTimersByTimeAsync(1000);
+      let next = false;
+      void saveNativeFile(new Blob(['b']), 'b.csv').then(() => { next = true; });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(next).toBe(false);
+      await vi.advanceTimersByTimeAsync(QUEUE_RELEASE_MS);
+      expect(next).toBe(true);
+      expect(stuckSettled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
