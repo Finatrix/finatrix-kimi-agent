@@ -31,6 +31,7 @@ import { analyzeJobText, type JobIntelResult } from '../services/jobIntel';
 import {
   deleteJob,
   jobContentSha,
+  workbenchMatchKey,
   listSavedJobs,
   saveJob,
   openJob,
@@ -162,7 +163,7 @@ function JobWorkbench({
       }, settings.model);
       setMatch(report);
       setTab('match');
-      const key = await workbenchKey(target);
+      const key = await workbenchMatchKey(target);
       onMatched(key, report, currentIntel);
     } catch (e) {
       notify(toCareersError(e).message, 'error');
@@ -400,14 +401,6 @@ function JobWorkbench({
         )}
     </ModalShell>
   );
-}
-
-async function workbenchKey(target: WorkbenchTarget): Promise<string> {
-  return jobContentSha({
-    company: target.company,
-    title: target.title,
-    description: target.jobText,
-  });
 }
 
 // ─────────────────────────── page ───────────────────────────

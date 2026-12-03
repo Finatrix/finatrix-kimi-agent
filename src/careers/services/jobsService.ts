@@ -120,6 +120,21 @@ export function jobContentSha(
   return sha256OfText(`${job.company}\n${job.title}\n${job.description}${where ? `\n@${where}` : ''}`.toLowerCase());
 }
 
+/**
+ * Key an AI match is stored under, so a search result can find it again. A job opened from the
+ * results keys by the job itself, exactly as the result list does (jobContentSha of the job);
+ * the workbench text adds a title/company/location header and must not be hashed for that.
+ * Pasted or saved descriptions have no result card, so their text is the key.
+ */
+export function workbenchMatchKey(target: {
+  normalized?: Pick<NormalizedJob, 'company' | 'title' | 'description'> & { location?: string | null };
+  company: string;
+  title: string;
+  jobText: string;
+}): Promise<string> {
+  return jobContentSha(target.normalized ?? { company: target.company, title: target.title, description: target.jobText });
+}
+
 /** A job the person chose to keep. Idempotent by fingerprint. */
 export function saveJob(userId: string, job: NormalizedJob): Promise<JobRow> {
   return persistJob(userId, job, true);
