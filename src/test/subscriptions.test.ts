@@ -52,13 +52,39 @@ describe('computeRadar', () => {
     expect(r.subscriptions[0]).toMatchObject({ name: 'Netflix', monthly: 649, yearly: 7788, day: 4, monthsSeen: 1, nextDate: '2026-09-04' });
   });
 
+  it('lists a Subscriptions-category spend in its first month, flagged or not (M18)', () => {
+    const r = computeRadar([tx({ date: '2026-08-04', amount: 119, category: 'subscriptions', merchant: 'Spotify' })], CATS, NONE, NOW);
+    expect(r.subscriptions).toHaveLength(1);
+    expect(r.subscriptions[0]).toMatchObject({ name: 'Spotify', monthly: 119, flagged: false, monthsSeen: 1 });
+  });
+
+  it('keeps merchant-less subscriptions paid in the same first month, at what was paid (M18)', () => {
+    const r = computeRadar([
+      tx({ date: '2026-08-02', amount: 649, category: 'subscriptions', note: 'Netflix' }),
+      tx({ date: '2026-08-05', amount: 119, category: 'subscriptions', note: 'Spotify' }),
+    ], CATS, NONE, NOW);
+    expect(r.subscriptions).toHaveLength(1);
+    expect(r.subscriptions[0]).toMatchObject({ name: 'Subscriptions', monthly: 768, day: 5 });
+  });
+
+  it('never lists rent or savings in their first month either, even marked recurring (M18)', () => {
+    const r = computeRadar([
+      tx({ date: '2026-08-01', amount: 750, category: 'rent', merchant: 'Landlord', recurring: true }),
+      tx({ date: '2026-08-03', amount: 5000, category: 'stocks', merchant: 'SIP', recurring: true }),
+    ], CATS, NONE, NOW);
+    expect(r.subscriptions).toEqual([]);
+  });
+
   it('never counts savings or transfers, even when marked recurring', () => {
     const r = computeRadar(monthly('stocks', 5000, 2, 'SIP', { recurring: true }), CATS, NONE, NOW);
     expect(r.subscriptions).toEqual([]);
   });
 
-  it('ignores a subscription seen only once', () => {
-    expect(computeRadar([tx({ date: '2026-07-18', amount: 649, category: 'subscriptions', merchant: 'Netflix' })], CATS, NONE, NOW).subscriptions).toEqual([]);
+  it('drops a subscription seen once that never came back after its first month', () => {
+    expect(computeRadar([tx({ date: '2026-06-18', amount: 649, category: 'subscriptions', merchant: 'Netflix' })], CATS, NONE, NOW).subscriptions).toEqual([]);
+    // Last month's is still in its first cycle, so it stays, due again on the 18th.
+    expect(computeRadar([tx({ date: '2026-07-18', amount: 649, category: 'subscriptions', merchant: 'Netflix' })], CATS, NONE, NOW).subscriptions[0])
+      .toMatchObject({ name: 'Netflix', nextDate: '2026-08-18', dueToLog: false });
   });
 
   it('resolves the retired `subs` key the way the tracker does', () => {
