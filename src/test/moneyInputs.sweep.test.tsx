@@ -153,6 +153,20 @@ describe('Dashboard emergency fund', () => {
     fireEvent.blur(essentials);
     expect(essentials).toHaveValue('20000.5');
   });
+  it('lets months of cover be cleared and retyped (m46)', () => {
+    show(<DashboardPlanning />);
+    const months = screen.getByRole('spinbutton', { name: 'Months of cover' });
+    fireEvent.change(months, { target: { value: '' } });
+    // Used to jump straight back to 1, so the box could not be cleared.
+    expect(months).toHaveValue(null);
+    fireEvent.change(months, { target: { value: '9' } });
+    expect(months).toHaveValue(9);
+    expect(getJSON<Record<string, { emergency?: { months?: number } }>>('fx_planning', {}).INR?.emergency?.months).toBe(9);
+    // Out of range is still saved clamped, and the box shows it on leaving.
+    fireEvent.change(months, { target: { value: '30' } });
+    fireEvent.blur(months);
+    expect(months).toHaveValue(24);
+  });
 });
 
 describe('Transaction amount filters', () => {

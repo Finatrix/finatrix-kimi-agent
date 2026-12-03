@@ -151,11 +151,7 @@ function PlanningWorkspace({ currency }: { currency: string }) {
               // Money is MoneyField, never `type="number"`: a number input reports
               // '' for "12.", which this numeric state turned into 0 and wiped.
               return <div className="fx-plan-field" key={field}><label htmlFor={id}>{label}</label>{field === 'months'
-                ? <input id={id} className="fi" type="number" inputMode="numeric" min={1} max={24} step={1} value={state.emergency.months || ''} onChange={e => {
-                  const value = Number(e.target.value);
-                  if (!Number.isFinite(value) || value < 0 || value > 1e12) return;
-                  commit(Math.min(24, Math.max(1, Math.round(value))));
-                }} />
+                ? <MonthsField id={id} value={state.emergency.months} onCommit={commit} />
                 : <MoneyField id={id} className="fi" sym={sym} value={state.emergency[field]} onCommit={commit} />}</div>;
             })}
           </div>
@@ -174,4 +170,26 @@ function PlanningWorkspace({ currency }: { currency: string }) {
     </section>
     <p role="status">{status}</p>
   </div>;
+}
+
+/**
+ * Months of cover: a whole-number count, 1–24.
+ *
+ * The box shows what is being typed, and only a complete number is saved. It
+ * used to clamp every keystroke, so clearing it to retype saved 1 and put "1"
+ * straight back in the box (m46). An empty or unreadable box now commits
+ * nothing, and on leaving it shows the saved value again.
+ */
+function MonthsField({ id, value, onCommit }: { id: string; value: number; onCommit: (months: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <input id={id} className="fi" type="number" inputMode="numeric" min={1} max={24} step={1}
+    value={draft ?? (value || '')}
+    onChange={e => {
+      const raw = e.target.value;
+      setDraft(raw);
+      const n = Number(raw);
+      if (raw.trim() === '' || !Number.isFinite(n) || n < 0 || n > 1e12) return;
+      onCommit(Math.min(24, Math.max(1, Math.round(n))));
+    }}
+    onBlur={() => setDraft(null)} />;
 }

@@ -5,6 +5,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { getChartTheme } from '../lib/chartTheme';
 import { useCurrency } from '../CurrencyContext';
+import { cfmtReadable } from '../lib/format';
 import { PageHead, ToolFoot } from '../ui/common';
 import { AmountInput } from '../ui/AmountInput';
 import { plainAmount } from '../lib/formula';
@@ -61,7 +62,11 @@ function resolveAmounts(form: Form): Form {
 }
 
 export default function LifeMapPage() {
-  const { cfmt, cfmtSh, code, sym } = useCurrency();
+  const { cfmtSh, code, sym } = useCurrency();
+  // A projection can run past what `cfmt` prints readably ("₹54762460.52 Cr"),
+  // so every LifeMap figure goes through the readable variant. Identical below
+  // one lakh crore. Still re-renders on Hide amounts: useCurrency subscribes.
+  const cfmt = (n: number) => cfmtReadable(n, code);
   const { market } = useMarket();
   // Read once, before the first paint. Order matters: FinatriX's own records
   // beat the placeholder defaults, and anything the user has typed into LifeMap

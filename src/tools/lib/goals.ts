@@ -101,6 +101,18 @@ export interface GoalResult {
 
 const CHECKPOINTS = [1, 2, 3, 5, 7, 10, 15, 20, 25, 30, 35, 40];
 
+/**
+ * The calculation's own floor: below it `computeGoalPlanner` returns no paths.
+ * Some markets accept a smaller target (`goals.minTarget`), so a form must
+ * check against the larger of the two — see `goalMinTarget`.
+ */
+export const GOAL_CALC_MIN_TARGET = 1000;
+
+/** The smallest target a form can send and still get a plan back. */
+export function goalMinTarget(marketMin: number): number {
+  return Math.max(marketMin, GOAL_CALC_MIN_TARGET);
+}
+
 /** Verbatim port of gpCalc()'s calculation core. `targetToday < 1000` is invalid. */
 export function computeGoalPlanner(
   inp: GoalInput,
@@ -113,7 +125,7 @@ export function computeGoalPlanner(
   const existing = Math.max(0, inp.existing);
   const inflate = inp.inflate;
 
-  if (targetToday < 1000) {
+  if (targetToday < GOAL_CALC_MIN_TARGET) {
     return { valid: false, name, targetToday, target: 0, years, existing, inflate, results: [] };
   }
 

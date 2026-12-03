@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useToast } from '../ui/Toast';
 import { AmountInput } from '../ui/AmountInput';
 import { PercentField } from '../ui/MoneyField';
 import { plainAmount } from '../lib/formula';
@@ -22,13 +21,15 @@ import { safeParkComparison } from '../lib/comparisonAssist';
 interface Saved { 'ps-amount'?: string; 'ps-duration'?: string; 'ps-slab'?: string; market?: string; currency?: string }
 
 /** Keyed by market: a new country brings its own amounts, rates and instruments, so the form starts fresh. */
+/** An inline validation message under the field it is about. */
+const ERR_STYLE = { color: 'var(--red)', fontSize: 12.5, margin: '6px 0 0' } as const;
+
 export default function ParkSmartPage() {
   const { market } = useMarket();
   return <ParkSmartTool key={market.id} />;
 }
 
 function ParkSmartTool() {
-  const { notify } = useToast();
   const { cfmt, code, sym } = useCurrency();
   const { market } = useMarket();
   const park = market.park;
@@ -48,6 +49,11 @@ function ParkSmartTool() {
   const [slab, setSlab] = useState(defaultRate);
   const [result, setResult] = useState<ParkResult | null>(null);
   const [resultPack, setResultPack] = useState<ParkInstruments>(park);
+  /**
+   * What is wrong, held beside the field it is about. These used to be toasts
+   * only: gone in seconds, and the field itself never looked wrong (m73).
+   */
+  const [errors, setErrors] = useState<{ amount?: string; rates?: boolean[]; ratesMsg?: string; form?: string }>({});
 
   // The amount field accepts arithmetic; everything that reads it — the checks
   // below, the result view and the dashboard reading the save — sees the plain
@@ -64,18 +70,25 @@ function ParkSmartTool() {
 
   const submit = () => {
     const amt = Math.max(0, Number(amountPlain) || 0);
+    // The same limits as before; the message now says which one was missed.
+    // A huge amount used to be told "Please enter at least $100" (m72).
     if (!Number.isFinite(Number(amountPlain)) || amt < park.minAmount || amt > 1e12) {
-      notify(`Please enter at least ${cfmt(park.minAmount)}.`, 'error');
+      setErrors({
+        amount: amt > 1e12 ? 'Enter an amount no greater than 1 trillion.'
+          : !amountPlain.trim() ? `Enter an amount to park, at least ${cfmt(park.minAmount)}.`
+            : `Enter at least ${cfmt(park.minAmount)}.`,
+      });
       return;
     }
     let options = park.options;
     if (enteredRates) {
-      if (quoteRates.some((v) => !v.trim() || !Number.isFinite(Number(v)) || Number(v) < 0 || Number(v) > 100)) {
-        notify('Enter both annual net rates, from 0% to 100%. A blank rate is not zero.', 'error');
+      const badRates = quoteRates.map((v) => !v.trim() || !Number.isFinite(Number(v)) || Number(v) < 0 || Number(v) > 100);
+      if (badRates.some(Boolean)) {
+        setErrors({ rates: badRates, ratesMsg: 'Enter both annual net rates, from 0% to 100%. A blank rate is not zero.' });
         return;
       }
       if (dur === '0-1' && !quoteAccess.some(Boolean)) {
-        notify('For under one month, include an option you can access immediately.', 'error');
+        setErrors({ form: 'For under one month, include an option you can access immediately.' });
         return;
       }
       options = quoteRates.map((value, i): ParkOption => ({
@@ -86,7 +99,8 @@ function ParkSmartTool() {
     }
     const pack = { ...park, options };
     const comparison = safeParkComparison(amt, dur, enteredRates ? 0 : Number(rate) / 100, pack, liquidOnly);
-    if (!comparison) { notify('No options match this duration and access preference. Include an accessible option or change the preference.', 'error'); return; }
+    if (!comparison) { setErrors({ form: 'No options match this duration and access preference. Include an accessible option or change the preference.' }); return; }
+    setErrors({});
     setResultPack(pack);
     setResult(comparison);
     track('tool_completed', { tool: 'parksmart', bucket: market.id });
@@ -108,18 +122,20 @@ function ParkSmartTool() {
           <div className="fg" data-tour="parksmart-amount">
             <label className="fl" htmlFor="ps-amount">Amount to park ({sym})</label>
             <AmountInput id="ps-amount" sym={sym} placeholder="" value={amount}
-              onChange={(v) => { setAmount(v); persist({ 'ps-amount': plainAmount(v) }); }} />
+              invalid={!!errors.amount} errorId={errors.amount ? 'ps-amount-err' : undefined}
+              onChange={(v) => { setAmount(v); persist({ 'ps-amount': plainAmount(v) }); setErrors((e) => ({ ...e, amount: undefined })); }} />
+            {errors.amount && <p id="ps-amount-err" role="alert" style={ERR_STYLE}>{errors.amount}</p>}
           </div>
           <label className="fl">Quick select</label>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }} data-tour="parksmart-quick">
             {park.quickAmounts.map((v) => (
-              <button key={v} className="btn btn-ghost btn-sm" onClick={() => { setAmount(String(v)); persist({ 'ps-amount': String(v) }); }}>{cfmtSh(v, code)}</button>
+              <button key={v} className="btn btn-ghost btn-sm" onClick={() => { setAmount(String(v)); persist({ 'ps-amount': String(v) }); setErrors((e) => ({ ...e, amount: undefined })); }}>{cfmtSh(v, code)}</button>
             ))}
           </div>
           <div className="grid2" data-tour="parksmart-terms">
             <div className="fg">
               <label className="fl" htmlFor="ps-duration">Parking duration</label>
-              <select className="fs" id="ps-duration" value={dur} onChange={(e) => { setDur(e.target.value); persist({ 'ps-duration': e.target.value }); }}>
+              <select className="fs" id="ps-duration" value={dur} onChange={(e) => { setDur(e.target.value); persist({ 'ps-duration': e.target.value }); setErrors((er) => ({ ...er, form: undefined })); }}>
                 <option value="0-1">Under 1 month</option>
                 <option value="1-3">1–3 months</option>
                 <option value="3-6">3–6 months</option>
@@ -145,21 +161,27 @@ function ParkSmartTool() {
                 onChange={(e) => setQuoteNames((prev) => prev.map((v, j) => j === i ? e.target.value : v))} />
               <label className="fl" htmlFor={`ps-quote-${i}`}>Annual net rate for option {i + 1} (%)</label>
               <PercentField id={`ps-quote-${i}`} value={value}
-                onChange={(next) => setQuoteRates((prev) => prev.map((v, j) => j === i ? next : v))} />
+                invalid={!!errors.rates?.[i]} errorId={errors.rates?.[i] ? 'ps-rates-err' : undefined}
+                onChange={(next) => {
+                  setQuoteRates((prev) => prev.map((v, j) => j === i ? next : v));
+                  setErrors((e) => ({ ...e, rates: e.rates?.map((bad, j) => (j === i ? false : bad)) }));
+                }} />
               <label className="fl" htmlFor={`ps-access-${i}`}>Access for option {i + 1}</label>
               <select id={`ps-access-${i}`} className="fs" value={String(quoteAccess[i])}
-                onChange={(e) => setQuoteAccess((prev) => prev.map((v, j) => j === i ? e.target.value === 'true' : v))}>
+                onChange={(e) => { setQuoteAccess((prev) => prev.map((v, j) => j === i ? e.target.value === 'true' : v)); setErrors((er) => ({ ...er, form: undefined })); }}>
                 <option value="true">Available without notice</option>
                 <option value="false">Restricted access or notice required</option>
               </select>
             </fieldset>)}
           </div>}
+          {errors.rates?.some(Boolean) && <p id="ps-rates-err" role="alert" style={ERR_STYLE}>{errors.ratesMsg}</p>}
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 48, marginBottom: 12 }} data-tour="parksmart-liquid">
-            <input type="checkbox" checked={liquidOnly} onChange={(e) => setLiquidOnly(e.target.checked)} />
+            <input type="checkbox" checked={liquidOnly} onChange={(e) => { setLiquidOnly(e.target.checked); setErrors((er) => ({ ...er, form: undefined })); }} />
             Only compare options marked liquid / accessible
           </label>
           <p className="note">Liquid does not always mean instant. Check settlement times, withdrawal limits and provider terms before relying on an option for emergencies.</p>
-          <button className="btn" onClick={submit} data-tour="parksmart-compare">
+          {errors.form && <p id="ps-form-err" role="alert" style={ERR_STYLE}>{errors.form}</p>}
+          <button className="btn" onClick={submit} data-tour="parksmart-compare" aria-describedby={errors.form ? 'ps-form-err' : undefined}>
             Compare the options
           </button>
         </div>

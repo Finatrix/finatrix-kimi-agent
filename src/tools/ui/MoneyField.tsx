@@ -141,11 +141,15 @@ export interface PercentFieldProps {
   onChange: (value: string) => void;
   className?: string;
   ariaLabel?: string;
+  /** Rejected by the owner's validation; passed through to AmountInput. */
+  invalid?: boolean;
+  /** Id of the owner's error message, while it is showing. */
+  errorId?: string;
 }
 
 const clampPct = (n: number) => String(Math.min(100, Math.max(0, n)));
 
-export function PercentField({ id, value, onChange, className = 'fi', ariaLabel }: PercentFieldProps) {
+export function PercentField({ id, value, onChange, className = 'fi', ariaLabel, invalid, errorId }: PercentFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   // As MoneyField: an unreadable draft stays beside the value it was typed
   // over, until that value changes from outside.
@@ -162,6 +166,8 @@ export function PercentField({ id, value, onChange, className = 'fi', ariaLabel 
       sym=""
       placeholder=""
       ariaLabel={ariaLabel}
+      invalid={invalid}
+      errorId={errorId}
       value={draft ?? value}
       onFocus={() => setKeptOver(null)}
       onChange={(raw) => {
