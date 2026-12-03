@@ -90,6 +90,18 @@ describe('Expense Tracker budget link switch', () => {
     expect(screen.getByText('Monthly savings')).toBeInTheDocument();
   });
 
+  it('an empty month does not promise budget figures in track-only', () => {
+    // Spending in an earlier month only, so this month's list is empty.
+    localStorage.setItem('fx_expenses', JSON.stringify([tx('2026-07-20', 'rent', 24000)]));
+    const { unmount } = renderPage();
+    expect(screen.getByText(/see your budget health and insights/)).toBeTruthy();
+    unmount();
+    setBudgetLinked(false);
+    renderPage();
+    expect(screen.getByText(/see your totals and insights update/)).toBeTruthy();
+    expect(screen.queryByText(/budget health/)).toBeNull();
+  });
+
   it('switches with the arrow keys and back again', () => {
     seed();
     renderPage();
