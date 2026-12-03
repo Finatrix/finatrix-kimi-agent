@@ -34,12 +34,14 @@ create policy "tool_data_update_own"
   with check (auth.uid() = user_id);
 
 -- Defense-in-depth: cap the per-user JSON payload so a signed-in user cannot
--- write an unbounded blob (storage abuse / cost). ~1 MB is orders of magnitude
--- above any legitimate tool dataset (real data is KB-scale). Idempotent:
+-- write an unbounded blob (storage abuse / cost). 8 MiB sits above the largest
+-- blob a device's localStorage can hold; the client checks the same number
+-- (src/tools/cloudSyncLimit.ts). Reasoning in
+-- migrations/20261203100100_tool_data_size_cap_8mb.sql. Idempotent:
 -- drop-then-add so re-running this file is safe.
 alter table public.tool_data drop constraint if exists tool_data_size_cap;
 alter table public.tool_data add constraint tool_data_size_cap
-  check (pg_column_size(data) <= 1048576);
+  check (pg_column_size(data) <= 8388608);
 
 -- Keep updated_at honest: the column default only fires on INSERT, and a client
 -- could otherwise send a spoofed/backdated value on upsert. This trigger stamps

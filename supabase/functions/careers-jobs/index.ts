@@ -32,6 +32,7 @@ import { MARKETS, isCareersMarket } from '../_shared/careers-engine/markets/inde
 //    search flow; nothing provider-specific lives in this composition root. ──
 import { LegacyProvider } from './providers/LegacyProvider.ts';
 import { ProviderManager } from './providers/ProviderManager.ts';
+import { adzunaCovers } from './providers/coverage.ts';
 import { buildNativeProviders, buildStores, runtimeConfigFromEnv, validateEnv } from './providers/factory.ts';
 import { TieredCache, InMemoryCacheStore } from './providers/ProviderCache.ts';
 import { InMemoryQuotaStore, checkRequestQuota, clientIp } from './providers/RateLimiter.ts';
@@ -231,6 +232,8 @@ const remotive: Provider = {
 const adzuna: Provider = {
   id: 'adzuna',
   secrets: ['ADZUNA_APP_ID', 'ADZUNA_APP_KEY'],
+  // One endpoint per country it covers; never ask it about another.
+  supports: (p) => adzunaCovers(p.country),
   async search(p, env) {
     // Country routes the endpoint itself: /jobs/{country}/search.
     const country = (p.country || 'in').toLowerCase();
@@ -626,12 +629,15 @@ async function handle(
   // URL, and a runtime network error can quote that URL back.
   console.info(JSON.stringify({
     fn: 'careers-jobs', country: params.country, ran: res.ran,
-    returned: res.jobs.length, cached: res.cached, totalMs: Date.now() - started,
+    returned: res.jobs.length, cached: res.cached, partial: res.partial, totalMs: Date.now() - started,
     errors: res.errors,
   }));
 
+  // `partial` and `incomplete` carry the same flag: the client reads either
+  // name, and shows that the list may be missing jobs.
   return json(200, {
     jobs: res.jobs, status: res.status, counts: res.counts, latency: res.latency,
     page: res.page, providersUp: res.providersUp, ran: res.ran,
+    partial: res.partial, incomplete: res.partial,
   });
 }

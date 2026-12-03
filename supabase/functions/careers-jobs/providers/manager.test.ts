@@ -193,3 +193,67 @@ describe('ProviderManager.search', () => {
     expect(d._healthEvents[0].quotaRemaining).toBeNull();
   });
 });
+
+// 2.0.1 audit M32: a search where a source failed was reported, and cached, as
+// complete. The response now says so with `partial`, and only complete
+// fan-outs are cached.
+describe('ProviderManager.search · partial results', () => {
+  const ok = (id: string, ext: string) =>
+    fakeProvider(id, 100, async () => [job(id, 100, { externalId: ext, applyUrl: `https://acme.com/careers/${ext}` })]);
+  const failing = (id: string, kind: 'server_error' | 'timeout') =>
+    fakeProvider(id, 90, async () => { throw new ProviderError(kind === 'timeout' ? 'aborted' : 'HTTP 503', null, kind); });
+  const search = (mgr: ProviderManager) => mgr.search(input, { requestedProviders: [], userSkills: [] });
+
+  it('is not partial when every source answered', async () => {
+    const res = await search(new ProviderManager([ok('activejobs', 'a'), ok('linkedin', 'l')], deps()));
+    expect(res.partial).toBe(false);
+  });
+
+  it('is partial when a source errors or times out', async () => {
+    expect((await search(new ProviderManager([ok('activejobs', 'a'), failing('linkedin', 'server_error')], deps()))).partial).toBe(true);
+    expect((await search(new ProviderManager([ok('activejobs', 'a'), failing('workday', 'timeout')], deps()))).partial).toBe(true);
+  });
+
+  it('does not cache a partial result, so the next search asks the failed source again', async () => {
+    let calls = 0;
+    const flaky = fakeProvider('linkedin', 90, async () => {
+      calls += 1;
+      if (calls === 1) throw new ProviderError('HTTP 503', 503, 'server_error');
+      return [job('linkedin', 90, { externalId: 'l', applyUrl: 'https://acme.com/careers/l' })];
+    });
+    const mgr = new ProviderManager([ok('activejobs', 'a'), flaky], deps());
+    const first = await search(mgr);
+    expect(first.partial).toBe(true);
+    const second = await search(mgr);
+    expect(second.cached).toBe(false);
+    expect(second.partial).toBe(false);
+    expect(second.status.linkedin).toBe('ok');
+    expect(calls).toBe(2);                              // the failed source was asked again
+    const third = await search(mgr);
+    expect(third.cached).toBe(true);                    // complete results are cached as before
+    expect(third.partial).toBe(false);
+  });
+
+  it('is partial while a source is paused after failures, live or cached', async () => {
+    const paused: HealthSnapshot = {
+      provider: 'linkedin', available: false, latencyMs: 0, errorRate: 1,
+      quotaRemaining: null, jobsRemaining: null,
+      lastSuccess: null, lastFailure: null, disabledUntil: new Date(2_000_000).toISOString(),
+    };
+    const mgr = new ProviderManager([ok('activejobs', 'a'), ok('linkedin', 'l')], deps({ snaps: [paused] }));
+    const live = await search(mgr);
+    expect(live.partial).toBe(true);
+    const cached = await search(mgr);
+    expect(cached.cached).toBe(true);
+    expect(cached.partial).toBe(true);
+  });
+
+  it('is not partial for sources skipped on purpose (wrong country, no key)', async () => {
+    const elsewhere = { ...ok('reed', 'r'), supports: () => false };
+    const keyless = { ...ok('jsearch', 'j'), isConfigured: () => false };
+    const res = await search(new ProviderManager([ok('activejobs', 'a'), elsewhere, keyless], deps()));
+    expect(res.status.reed).toBe('skipped');
+    expect(res.status.jsearch).toBe('not-configured');
+    expect(res.partial).toBe(false);
+  });
+});
