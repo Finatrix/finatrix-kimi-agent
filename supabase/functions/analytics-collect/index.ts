@@ -24,6 +24,7 @@ import { rateLimited } from '../_shared/ratelimit.ts';
 import { corsHeaders } from '../_shared/origins.ts';
 import { clientIp } from '../_shared/clientIp.ts';
 import { overSharedQuota } from '../_shared/sharedQuota.ts';
+import { storedFromBrowser, trustedProps } from './trust.ts';
 
 const RATE_PER_MINUTE = Number(Deno.env.get('ANALYTICS_RATE_PER_MINUTE') ?? '120');
 // A ceiling every isolate shares. The per-IP key is caller-settable and CORS only
@@ -130,11 +131,13 @@ Deno.serve(async (req) => {
     if (!ev || typeof ev !== 'object') continue;
     const e = (ev as { e?: unknown }).e;
     if (typeof e !== 'string' || !ALLOWED_EVENTS.has(e)) continue;
+    // Subscription outcomes are recorded by the server; never trust a browser's.
+    if (!storedFromBrowser(e)) continue;
     const t = (ev as { t?: unknown }).t;
     rows.push({
       session_id: sid,
       event: e,
-      props: sanitizeProps((ev as { p?: unknown }).p),
+      props: trustedProps(e, sanitizeProps((ev as { p?: unknown }).p)),
       client_t: typeof t === 'number' && Number.isFinite(t) ? Math.round(t) : null,
     });
   }
