@@ -136,6 +136,24 @@ export function buildWidgetPayload(input: WidgetInputs): WidgetPayload {
   };
 }
 
+/**
+ * What the widgets hold once nobody is signed in: no amount and no prompt about
+ * a budget, so every reader (iOS, Android, the watch) shows "open the app".
+ * Written by the sign-out flow; nothing of the account stays in shared storage.
+ */
+export function signedOutWidgetPayload(currency: string, now = new Date()): WidgetPayload {
+  return {
+    v: WIDGET_PAYLOAD_VERSION,
+    updatedAt: now.toISOString(),
+    currency,
+    hidden: false,
+    lockScreenAmounts: false,
+    mask: maskedAmount(currency),
+    noBudget: false,
+    days: [],
+  };
+}
+
 export function lockScreenAmountsOn(): boolean {
   return store.get(WIDGET_LOCK_AMOUNTS_KEY, '') === '1';
 }

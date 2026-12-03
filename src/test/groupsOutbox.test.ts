@@ -4,14 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * Groups, step 2.3: the offline queue. Writes go to the phone first and upload
  * from there; a resent insert carries the same phone-made id with
  * ignore-duplicates, so it can't make a second row; a lost connection keeps
- * the queue; a refusal is dropped and reported; and only the account that
- * made a change ever sends it.
+ * the queue; only a specific, permanent refusal stops a change, which is then
+ * kept on the phone and reported; and only the account that made a change
+ * ever sends it.
  */
 
 const h = vi.hoisted(() => ({
   uid: 'user-1' as string | null,
   calls: [] as Array<{ table: string; kind: string; body: unknown; opts?: unknown; filters?: unknown[] }>,
-  answers: [] as Array<{ error: { code?: string; message?: string } | null }>,
+  answers: [] as Array<{ error: { code?: string; message?: string } | null; status?: number } | Promise<unknown>>,
 }));
 
 vi.mock('../lib/supabase', () => {
@@ -33,13 +34,14 @@ vi.mock('../lib/supabase', () => {
   };
 });
 
-const { flushGroupOutbox, queueBudgets, queueExpenseUpdate, queueGroupExpense } = await import('../tools/lib/groupsApi');
-const { loadOutbox } = await import('../tools/lib/groups');
+const { cancelGroupOutboxRetry, flushGroupOutbox, queueBudgets, queueExpenseUpdate, queueGroupExpense } = await import('../tools/lib/groupsApi');
+const { loadOutbox, removeFromOutbox, unrefuseOutbox } = await import('../tools/lib/groups');
 
 const row = { group_id: 'g-1', amount: 1200, category: 'groceries', note: 'BigBasket', spent_on: '2026-11-25', paid_by: 'm-me' };
 const settle = async () => { await flushGroupOutbox(); };
 
 beforeEach(() => {
+  cancelGroupOutboxRetry();
   localStorage.clear();
   h.uid = 'user-1';
   h.calls = [];
@@ -93,17 +95,91 @@ describe('the group offline queue', () => {
     expect(h.calls[2].opts).toEqual({ onConflict: 'group_id,month,category' });
   });
 
-  it('drops and reports a change the database refuses, and carries on', async () => {
-    await (async () => {
-      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
-      await queueGroupExpense(row);
-      await queueGroupExpense({ ...row, amount: 5 });
-      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
-    })();
-    h.answers.push({ error: { code: '42501', message: 'new row violates row-level security policy' } });
+  it('keeps a change the database refuses for good, reports it, and carries on (M5)', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    const refused = await queueGroupExpense(row);
+    await queueGroupExpense({ ...row, amount: 5 });
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+    h.answers.push({ error: { code: '42501', message: 'new row violates row-level security policy' }, status: 403 });
     const result = await flushGroupOutbox();
     expect(result.sent).toBe(1);
-    expect(result.dropped).toHaveLength(1);
+    expect(result.refused.map((op) => op.key)).toEqual([refused.key]);
+    // Not lost: still on the phone, marked, with the entry as typed.
+    expect(loadOutbox()).toEqual([expect.objectContaining({ key: refused.key, row: { ...row, id: refused.key, split_rule: null, shares: null }, refused: expect.objectContaining({ code: '42501' }) })]);
+    expect(result.waiting).toBe(0);
+
+    // Never resent on its own…
+    h.calls = [];
+    await settle();
+    expect(h.calls).toEqual([]);
+    // …only when the person asks.
+    unrefuseOutbox([refused.key]);
+    await settle();
+    expect(h.calls.map((c) => (c.body as { id: string }).id)).toEqual([refused.key]);
+    expect(loadOutbox()).toEqual([]);
+  });
+
+  it('holds a later edit with the refused add it edits, and removes both on request', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    const add = await queueGroupExpense(row);
+    const edit = await queueExpenseUpdate({ id: add.key, group_id: 'g-1' }, { amount: 1300 });
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+    h.answers.push({ error: { code: 'P0001', message: 'not_group_member' }, status: 400 });
+    const result = await flushGroupOutbox();
+    expect(h.calls).toHaveLength(1);
+    expect(result.refused.map((op) => op.key)).toEqual([add.key, edit.key]);
+    expect(loadOutbox().every((op) => op.refused)).toBe(true);
+    removeFromOutbox([add.key, edit.key]);
+    expect(loadOutbox()).toEqual([]);
+  });
+
+  it.each([
+    ['an expired sign-in', { error: { code: 'PGRST301', message: 'JWT expired' }, status: 401 }],
+    ['a permission error from a lapsed sign-in', { error: { code: '42501', message: 'permission denied' }, status: 401 }],
+    ['a busy server', { error: { code: '57014', message: 'canceling statement due to statement timeout' }, status: 500 }],
+    ['a gateway page', { error: { message: '<html>502 Bad Gateway</html>' }, status: 502 }],
+    ['a rate limit', { error: { code: '23514', message: 'slow down' }, status: 429 }],
+    ['an error it does not know', { error: { code: 'PGRST204', message: 'column not found' }, status: 400 }],
+  ])('keeps the queue, in order, after %s (M5)', async (_name, answer) => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    const first = await queueGroupExpense(row);
+    const second = await queueGroupExpense({ ...row, amount: 5 });
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+    h.answers.push(answer);
+    const result = await flushGroupOutbox();
+    expect(result).toMatchObject({ sent: 0, refused: [], waiting: 2 });
+    expect(loadOutbox().map((op) => [op.key, op.refused])).toEqual([[first.key, undefined], [second.key, undefined]]);
+  });
+
+  it('tries a passing failure again on its own, without waiting for another change', async () => {
+    vi.useFakeTimers();
+    try {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+      await queueGroupExpense(row);
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+      h.answers.push({ error: { message: 'service unavailable' }, status: 503 });
+      await settle();
+      expect(loadOutbox()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(h.calls).toHaveLength(2);
+      expect(loadOutbox()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends a change queued during a sync in a follow-up pass, not at the next sync (M6)', async () => {
+    let release!: (v: unknown) => void;
+    h.answers.push(new Promise((resolve) => { release = resolve; }));
+    const first = await queueGroupExpense(row);
+    // The first send is on the wire. Queue another while it is.
+    await Promise.resolve();
+    const running = flushGroupOutbox();
+    const second = await queueGroupExpense({ ...row, amount: 5 });
+    release({ error: null });
+    const result = await running;
+    expect(h.calls.map((c) => (c.body as { id: string }).id)).toEqual([first.key, second.key]);
+    expect(result.sent).toBe(2);
     expect(loadOutbox()).toEqual([]);
   });
 

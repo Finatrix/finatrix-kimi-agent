@@ -16,6 +16,7 @@ import {
 } from './cloudSync';
 import { CurrencyProvider, useCurrency } from './CurrencyContext';
 import { MarketProvider, useMarket } from './MarketContext';
+import { clearAccountFromDevice, hasUnsyncedChanges, signOutInProgress } from './signOutFlow';
 import { ToastProvider } from './ui/Toast';
 import { SyncFailureNotice } from './ui/SyncFailureNotice';
 import { IconSprite } from './ui/Icon';
@@ -267,6 +268,8 @@ export default function ToolsLayout() {
   const [ready, setReady] = useState(false);
   const [seedFailed, setSeedFailed] = useState(false);
   const [seedAttempt, setSeedAttempt] = useState(0);
+  // Signed out some other way (expired, another tab) with changes not yet saved.
+  const [heldUnsynced, setHeldUnsynced] = useState(false);
   // Guards the push scheduler through the one window where a debounced push is
   // destructive: clearSyncedLocal() → loadCloudIntoLocal(). Seeding writes
   // synced keys itself (clear + cloud load notify via fx:write so mounted
@@ -317,6 +320,7 @@ export default function ToolsLayout() {
     (async () => {
       setReady(false);
       setSeedFailed(false);
+      setHeldUnsynced(false);
       readyRef.current = false;
       canPushRef.current = false;
       if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -357,8 +361,17 @@ export default function ToolsLayout() {
           });
         }
       } else if (configured && !curUid && lastUid) {
-        clearSyncedLocal();
-        setLastUid(null);
+        // The session ended without the sign-out flow (it expired, or ended in
+        // another tab). Changes it never saved stay, so signing back in still
+        // saves them; otherwise the account leaves this device as on any sign-out.
+        // A sign-out from this app clears the device itself (AuthContext).
+        if (signOutInProgress()) {
+          /* nothing to hold: the person chose what happens to their changes */
+        } else if (hasUnsyncedChanges(lastUid)) {
+          if (!cancelled) setHeldUnsynced(true);
+        } else {
+          await clearAccountFromDevice();
+        }
         if (!cancelled) setSync('offline');
       } else if (!cancelled) {
         setSync(configured ? 'idle' : 'offline');
@@ -557,6 +570,12 @@ export default function ToolsLayout() {
             {/* The tour's first-visit invitation renders here, in the page
                 flow, rather than floating over the content (tour/TourOffer). */}
             <div id={INVITE_SLOT_ID} />
+            {heldUnsynced && !user && (
+              <p role="status" className="card" style={{ marginTop: 12, padding: 14 }}>
+                You were signed out before some changes were saved to your account.{' '}
+                <Link to="/login" className="fx-inline-link">Sign in again</Link> to save them.
+              </p>
+            )}
             {ready ? <Outlet /> : seedFailed ? (
               <section role="alert" className="card" style={{ marginTop: 24, padding: 24 }}>
                 <h1 style={{ fontSize: 20, marginBottom: 8 }}>Your saved data couldn’t be loaded</h1>

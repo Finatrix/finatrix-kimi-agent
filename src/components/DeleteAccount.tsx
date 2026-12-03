@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { confirmationPhrase } from '../lib/accountDeletion';
 import { invokeAuthed } from '../lib/functions';
-import { clearSyncedLocal, setLastUid } from '../tools/cloudSync';
 import { Field, Notice } from './AuthShell';
 
 /**
@@ -28,6 +27,7 @@ import { Field, Notice } from './AuthShell';
  */
 async function failureMessage(result: { error: unknown; reason: string | null }): Promise<string> {
   if (result.reason === 'no-session') return 'Your session has expired. Sign in again, then delete your account.';
+  if (result.reason === 'timeout') return 'FinatriX took too long to answer. Check your connection, then try again.';
   const response = (result.error as { context?: unknown } | null)?.context;
   if (response instanceof Response) {
     try {
@@ -64,11 +64,10 @@ export default function DeleteAccount({ email }: { email: string | null | undefi
       setError(await failureMessage(result));
       return;
     }
-    // The account is gone server-side. Remove this device's synced copy too, so
-    // nothing of it remains here, then end the (now invalid) local session.
-    clearSyncedLocal();
-    setLastUid(null);
-    await signOut();
+    // The account is gone server-side. The one sign-out flow ends the local
+    // session and removes this device's copy, the widget, the watch and the
+    // reminders. Nothing is backed up first: there is no account to save to.
+    await signOut({ discardUnsynced: true });
     navigate('/login?deleted=1', { replace: true });
   }
 

@@ -101,7 +101,8 @@ export default function Profile() {
 
       <button
         onClick={() => {
-          void signOut().then(() => navigate('/'));
+          // Stays here if they chose to keep changes that could not be backed up.
+          void signOut().then((done) => { if (done) navigate('/'); });
         }}
         className="mt-4 w-full rounded-full border border-hairline text-ink-3 hover:text-ink hover:border-hairline font-mono text-[12px] uppercase tracking-[0.08em] py-3.5 transition-colors"
       >

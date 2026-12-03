@@ -24,6 +24,8 @@ const db = vi.hoisted(() => {
     failWrite: false,
     reads: 0,
     writes: 0,
+    /** Runs just before each write lands: another device getting there first. */
+    beforeWrite: null as null | (() => void),
   };
   const err = { message: 'boom' };
 
@@ -58,6 +60,7 @@ const db = vi.hoisted(() => {
               async maybeSingle() {
                 state.writes += 1;
                 if (state.failWrite) return { data: null, error: err };
+                state.beforeWrite?.();
                 const row = state.rows.get(filters.user_id);
                 // The compare-and-set: a row that has moved on since the
                 // caller last read it does not match, and nothing is written.
@@ -73,6 +76,8 @@ const db = vi.hoisted(() => {
         };
         return builder;
       },
+      // Unconditional: kept so a regression back to an upsert shows up as the
+      // lost write it is, rather than as a missing method.
       upsert(payload: StoredRow) {
         return {
           select() {
@@ -80,6 +85,26 @@ const db = vi.hoisted(() => {
               async maybeSingle() {
                 state.writes += 1;
                 if (state.failWrite) return { data: null, error: err };
+                state.beforeWrite?.();
+                state.rows.set(payload.user_id, { ...payload });
+                return { data: { updated_at: payload.updated_at }, error: null };
+              },
+            };
+          },
+        };
+      },
+      insert(payload: StoredRow) {
+        return {
+          select() {
+            return {
+              async maybeSingle() {
+                state.writes += 1;
+                if (state.failWrite) return { data: null, error: err };
+                state.beforeWrite?.();
+                // The primary key: a row another device created first refuses this one.
+                if (state.rows.has(payload.user_id)) {
+                  return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+                }
                 state.rows.set(payload.user_id, { ...payload });
                 return { data: { updated_at: payload.updated_at }, error: null };
               },
@@ -130,6 +155,7 @@ describe('cloud sync', () => {
     db.state.failWrite = false;
     db.state.reads = 0;
     db.state.writes = 0;
+    db.state.beforeWrite = null;
     resetSyncVersion();
   });
 
@@ -239,6 +265,56 @@ describe('cloud sync', () => {
 
   describe('between devices', () => {
     const rows = (...ids: string[]) => ledger(...ids);
+
+    it('checks the version on every attempt, so losing the race never flattens the newer copy (m81)', async () => {
+      otherDeviceWrites({ fx_expenses: rows('first') });
+      await loadCloudIntoLocal(UID);
+      localStorage.setItem('fx_expenses', rows('first', 'mine'));
+      recordPendingCloudChange(UID, 'fx_expenses');
+      let n = 0;
+      db.state.beforeWrite = () => { n += 1; otherDeviceWrites({ fx_expenses: rows('first', `theirs-${n}`) }); };
+
+      expect(await pushLocalToCloud(UID)).toBe('error');
+      // The other device's latest copy is still there, and this change still waits.
+      expect(cloudIds()).toEqual(['first', `theirs-${n}`]);
+      expect(hasPendingCloudChanges(UID)).toBe(true);
+
+      db.state.beforeWrite = null;
+      expect(await pushLocalToCloud(UID)).toBe('saved');
+      expect(cloudIds()).toEqual(expect.arrayContaining(['first', 'mine', `theirs-${n}`]));
+    });
+
+    it('merges with a row another device created first instead of overwriting it', async () => {
+      await loadCloudIntoLocal(UID);
+      localStorage.setItem('fx_expenses', rows('mine'));
+      recordPendingCloudChange(UID, 'fx_expenses');
+      db.state.beforeWrite = () => { db.state.beforeWrite = null; otherDeviceWrites({ fx_expenses: rows('theirs') }); };
+
+      expect(await pushLocalToCloud(UID)).toBe('saved');
+      expect([...cloudIds()].sort()).toEqual(['mine', 'theirs']);
+      expect([...localIds()].sort()).toEqual(['mine', 'theirs']);
+    });
+
+    it('never uploads from a device that has just been cleared', async () => {
+      otherDeviceWrites({ fx_expenses: rows('keep') });
+      await loadCloudIntoLocal(UID);
+      clearSyncedLocal();
+
+      expect(await pushLocalToCloud(UID)).toBe('idle');
+      expect(cloudIds()).toEqual(['keep']);
+      expect(localStorage.getItem('fx_expenses')).toBeNull();
+    });
+
+    it('still saves when the person removed the last of their data themselves', async () => {
+      otherDeviceWrites({ fx_expenses: rows('gone') });
+      await loadCloudIntoLocal(UID);
+      localStorage.removeItem('fx_expenses');
+      recordPendingCloudChange(UID, 'fx_expenses');
+      db.state.writes = 0;
+
+      expect(await pushLocalToCloud(UID)).toBe('saved');
+      expect(db.state.writes).toBe(1);
+    });
 
     it('brings back a restored transaction even when the other device still holds the deletion', async () => {
       const deletedAt = Date.now() - 5_000;
