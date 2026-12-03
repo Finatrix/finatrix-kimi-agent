@@ -54,14 +54,28 @@ export interface BudgetTimelineProps {
    * always passes it, so the chart agrees with the forecast card above it.
    */
   shape?: TimelineShape;
+  /**
+   * "Track expenses only" (lib/budgetLink.ts): draw spending and the
+   * projection without the budget line, its legend, the pacing verdict or the
+   * share of budget used. The timeline itself is computed exactly as before.
+   */
+  hideBudget?: boolean;
 }
 
-export function BudgetTimeline({ items, month, budgetOf, cfmt, code, theme, now, shape }: BudgetTimelineProps) {
+export function BudgetTimeline({ items, month, budgetOf, cfmt, code, theme, now, shape, hideBudget = false }: BudgetTimelineProps) {
   const [granularity, setGranularity] = useState<Granularity>('weekly');
 
-  const timeline = useMemo(
+  const computed = useMemo(
     () => computeTimeline(items, month, granularity, budgetOf, now, shape),
     [items, month, granularity, budgetOf, now, shape],
+  );
+  // Everything below reads the budget through `totalBudget`, `budgetLine` and
+  // `cumulativePct`, so blanking those three hides every trace of it.
+  const timeline = useMemo<Timeline>(
+    () => (hideBudget
+      ? { ...computed, totalBudget: 0, points: computed.points.map((p) => ({ ...p, budgetLine: null, cumulativePct: null })) }
+      : computed),
+    [computed, hideBudget],
   );
 
   const anomalies = timeline.points.filter((p) => p.isAnomaly);
@@ -73,15 +87,17 @@ export function BudgetTimeline({ items, month, budgetOf, cfmt, code, theme, now,
       <div className="bb-cardhd">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="bb-cardtitle">Budget timeline</span>
+            <span className="bb-cardtitle">{hideBudget ? 'Spending timeline' : 'Budget timeline'}</span>
             <AskAiButton focus={{ kind: 'timeline', granularity }} />
           </div>
           <p className="note" style={{ marginTop: 3, marginBottom: 0 }}>
             {granularity === 'monthly'
               ? `Cumulative spending across the last 12 months${timeline.spendingOnly ? ', savings left out' : ''}.`
-              : timeline.spendingOnly
-                ? `How ${monthLabel(month)} is adding up against your spending plan. Savings are left out, and bills count on the day they fall due.`
-                : `How ${monthLabel(month)} is adding up against your plan.`}
+              : hideBudget
+                ? `How ${monthLabel(month)} is adding up${timeline.spendingOnly ? '. Savings are left out, and bills count on the day they fall due' : ''}.`
+                : timeline.spendingOnly
+                  ? `How ${monthLabel(month)} is adding up against your spending plan. Savings are left out, and bills count on the day they fall due.`
+                  : `How ${monthLabel(month)} is adding up against your plan.`}
           </p>
         </div>
         <div className="fx-seg" role="group" aria-label="Timeline detail">
@@ -99,7 +115,7 @@ export function BudgetTimeline({ items, month, budgetOf, cfmt, code, theme, now,
         </div>
       </div>
 
-      <TimelineChart timeline={timeline} cfmt={cfmt} code={code} theme={theme} />
+      <TimelineChart timeline={timeline} title={hideBudget ? 'Spending timeline' : 'Budget timeline'} cfmt={cfmt} code={code} theme={theme} />
 
       <div className="fx-tl-legend">
         <LegendKey color={COLOR.spent} label="Spent" />
@@ -179,8 +195,8 @@ function PacingNote({ timeline, cfmt }: { timeline: Timeline; cfmt: (n: number) 
 
 /* ── Chart ── */
 
-function TimelineChart({ timeline, cfmt, code, theme }: {
-  timeline: Timeline; cfmt: (n: number) => string; code: string; theme: string | undefined;
+function TimelineChart({ timeline, title, cfmt, code, theme }: {
+  timeline: Timeline; title: string; cfmt: (n: number) => string; code: string; theme: string | undefined;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<Chart | null>(null);
@@ -312,13 +328,13 @@ function TimelineChart({ timeline, cfmt, code, theme }: {
   // the two can never describe different numbers (WCAG 1.1.1).
   const summary = useMemo(() => {
     const done = points.filter((p) => !p.isFuture);
-    if (done.length === 0) return 'Budget timeline. Nothing has been spent in this period yet.';
+    if (done.length === 0) return `${title}. Nothing has been spent in this period yet.`;
     const series = done
       .map((p) => `${p.label} ${cfmt(p.cumulative)}${p.isAnomaly ? ' (unusually high)' : ''}`)
       .join(', ');
     const pace = totalBudget > 0 ? ` Budget for the period is ${cfmt(totalBudget)}.` : '';
     return `Line chart of cumulative spending: ${series}.${pace}`;
-  }, [points, cfmt, totalBudget]);
+  }, [points, cfmt, totalBudget, title]);
 
   return (
     <div className="fx-tl-canvas">

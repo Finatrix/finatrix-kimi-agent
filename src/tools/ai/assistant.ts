@@ -17,6 +17,8 @@ import { assessConfidence, confidenceInstruction, type Confidence } from './conf
 import { buildSnapshot, type FinanceSnapshot, type SnapshotInput } from './context';
 import { describeFocus, type AiFocus } from './focus';
 import { buildFocusDetail } from './focusData';
+import { focusWithoutBudget, withoutBudget } from './trackOnly';
+import { budgetLinked } from '../lib/budgetLink';
 import {
   chartIsGrounded, checkAnswer, collectFigures, highlightIsGrounded, type GroundingReport,
 } from './grounding';
@@ -109,9 +111,12 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
     return { ok: false, message: 'Ask a question about your budget or spending.', retryable: false };
   }
 
+  // "Track expenses only": the same snapshot, with the budget taken out of it.
+  const linked = budgetLinked();
   let snapshot: FinanceSnapshot;
   try {
     snapshot = buildSnapshot(opts);
+    if (!linked) snapshot = withoutBudget(snapshot);
   } catch {
     return {
       ok: false,
@@ -133,6 +138,7 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
   if (opts.focus) {
     try {
       focusDetail = buildFocusDetail(opts.focus, opts);
+      if (!linked) focusDetail = focusWithoutBudget(focusDetail as ReturnType<typeof buildFocusDetail>);
     } catch {
       focusDetail = null;
     }

@@ -143,6 +143,8 @@ export interface ReminderContext {
   upcoming: ReadonlyArray<Pick<FinEvent, 'date' | 'title' | 'type'>>;
   /** True when recorded spending is above income this month (lib/dashboard). */
   overspent: boolean;
+  /** False in "Track expenses only" (lib/budgetLink.ts): no talk of a budget. */
+  budgetLinked?: boolean;
   /**
    * Subscription renewals and free-trial ends (lib/subscriptions). They share
    * the evening slot with everything else, so they never add a notification.
@@ -270,7 +272,9 @@ function eveningFor(
       title: ctx.overspent ? 'Spending is above income this month' : 'Your month so far',
       body: ctx.overspent
         ? 'Open FinatriX to see which categories moved.'
-        : 'See how this month is going against your budget.',
+        : ctx.budgetLinked === false
+          ? 'See how this month’s spending is going.'
+          : 'See how this month is going against your budget.',
     };
   }
 

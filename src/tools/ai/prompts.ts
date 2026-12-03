@@ -27,6 +27,7 @@
 
 import { sanitizeField, sanitizeText } from '../../lib/sanitize';
 import type { FinanceSnapshot } from './context';
+import { snapshotJson } from './trackOnly';
 
 /** Longest question we will forward. Well past any real question. */
 export const MAX_QUESTION_CHARS = 600;
@@ -160,7 +161,7 @@ export function buildUserMessage(
 ): string {
   const parts: string[] = [
     '<data>',
-    JSON.stringify(snapshot).replace(/</g, '\\u003c'),
+    snapshotJson(snapshot).replace(/</g, '\\u003c'),
     '</data>',
   ];
 

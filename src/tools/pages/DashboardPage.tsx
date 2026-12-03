@@ -289,8 +289,11 @@ export default function DashboardPage() {
 
         {snap.hasAnyData ? (
           <div className="fx-kpi-grid" role="group" aria-label="Key figures" data-tour="dashboard-kpis">
-            <StatCell label="Budgeted income" value={snap.income != null ? cfmt(snap.income) : '—'} />
-            <StatCell label="Planned savings rate" value={snap.savingsRatePct != null ? `${snap.savingsRatePct}%` : '—'} sub={snap.savingsRatePct != null ? 'Based on your budget allocation' : undefined} />
+            <StatCell label={snap.budgetLinked ? 'Budgeted income' : 'Income'} value={snap.income != null ? cfmt(snap.income) : '—'} />
+            {/* Track-only: the month's actual spending in place of the plan's savings rate. */}
+            {snap.budgetLinked
+              ? <StatCell label="Planned savings rate" value={snap.savingsRatePct != null ? `${snap.savingsRatePct}%` : '—'} sub={snap.savingsRatePct != null ? 'Based on your budget allocation' : undefined} />
+              : <StatCell label="Spending" value={snap.monthlySpending != null ? cfmt(snap.monthlySpending) : '—'} sub={snap.monthlySpending != null ? 'Needs and wants, savings left out' : undefined} />}
             {/* All money out, savings included (M10), and says so. */}
             <StatCell
               label="Money out"
@@ -352,7 +355,7 @@ export default function DashboardPage() {
               {snap.netCashflow != null ? cfmt(snap.netCashflow) : cfmt(snap.income)}
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 4 }}>
-              {snap.monthlySpend != null ? `${cfmtSh(snap.income)} budgeted income · ${cfmtSh(snap.monthlySpend)} money out` : 'Add expense entries to see this month’s spending'}
+              {snap.monthlySpend != null ? `${cfmtSh(snap.income)} ${snap.budgetLinked ? 'budgeted income' : 'income'} · ${cfmtSh(snap.monthlySpend)} money out` : 'Add expense entries to see this month’s spending'}
             </div>
             {snap.monthlySpend != null && snap.income > 0 && (
               <div style={{ display: 'flex', height: 8, borderRadius: 980, overflow: 'hidden', background: 'var(--hair2)', marginTop: 14 }}>
@@ -360,9 +363,9 @@ export default function DashboardPage() {
               </div>
             )}
           </CardShell>
-        ) : (
+        ) : snap.budgetLinked ? (
           <SetupCard eyebrow="Cashflow" title="Plan your budget" desc="Split income the 50/30/20 way and see exactly what’s left each month." href="/tools/budget" cta="Open Budget" />
-        )}
+        ) : null}
 
         {/* Goal */}
         {snap.goal ? (

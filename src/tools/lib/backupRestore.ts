@@ -31,7 +31,7 @@ import { LEARNED_KEY } from './import/learned';
 import { MARKET_KEY, isMarketId, marketFor } from './markets';
 import { KEY_LABEL } from './settings';
 import { runDeviceApply, store } from './storage';
-import { EXPENSES_KEY, SPLIT_ENTRIES_KEY, SPLIT_PEOPLE_KEY, TRIPS_KEY } from './syncMerge';
+import { BUDGET_LINK_KEY, EXPENSES_KEY, SPLIT_ENTRIES_KEY, SPLIT_PEOPLE_KEY, TRIPS_KEY, parseBudgetLink } from './syncMerge';
 
 /** Bigger than any real backup, small enough to read on a phone. */
 export const BACKUP_MAX_BYTES = 20 * 1024 * 1024;
@@ -113,6 +113,7 @@ function valueFits(key: string, v: unknown): boolean {
     case TRIPS_KEY:
     case SPLIT_PEOPLE_KEY:
     case SPLIT_ENTRIES_KEY: return rowsOk(v, isIdRow);
+    case BUDGET_LINK_KEY: return isPlainObject(v) && parseBudgetLink(JSON.stringify(v)) != null;
     case TOMBSTONE_KEY:
     case LEARNED_KEY: return isPlainObject(v) && (key !== TOMBSTONE_KEY || Object.values(v).every((t) => typeof t === 'number' && Number.isFinite(t)));
     default: return v !== null;
@@ -166,6 +167,7 @@ const EXTRA_LABEL: Record<string, string> = {
   fx_budget: 'Budget (older format)',
   fx_budgets: 'Budgets (older format)',
   [TOMBSTONE_KEY]: 'Deletion records',
+  [BUDGET_LINK_KEY]: 'Expense Tracker budget link',
 };
 
 function labelFor(key: string): string {

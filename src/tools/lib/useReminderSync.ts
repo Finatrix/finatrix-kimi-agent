@@ -4,11 +4,12 @@ import { REMINDER_KEY } from './reminders';
 import { RADAR_KEY } from './subscriptions';
 import { LOCKER_KEY } from './locker';
 import { syncReminders } from './reminderSync';
+import { BUDGET_LINK_KEY } from './budgetLink';
 
 /** Records whose change can alter the plan. Anything else is not worth a re-plan. */
 function affectsPlan(key: string): boolean {
   return key === REMINDER_KEY || key === RADAR_KEY || key === LOCKER_KEY || key === 'fx_expenses' || key === 'fx_investmatch'
-    || key === 'fx_goal' || key.startsWith('fx_bb_');
+    || key === 'fx_goal' || key === BUDGET_LINK_KEY || key.startsWith('fx_bb_');
 }
 
 /**

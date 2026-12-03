@@ -301,6 +301,11 @@ export interface ExpenseExport {
   /** Per-category budget vs spend — drives the chart and the comparison table. */
   categoryBudgets?: ExpenseCategoryBudget[];
   /**
+   * "Track expenses only" (lib/budgetLink.ts): the report leaves out every
+   * budget card rather than printing them empty. Callers also pass no budget.
+   */
+  trackOnly?: boolean;
+  /**
    * The month before this one, for the PDF's comparison section.
    *
    * A month in isolation cannot answer "am I improving?", which is the question
@@ -544,7 +549,7 @@ export async function exportExpensePdf(e: ExpenseExport) {
   /* ── Summary cards ── */
   const used = e.budgetUsedPct ?? (e.budget > 0 ? (e.totalSpent / e.budget) * 100 : 0);
   const remaining = budgetRemainingOf(e);
-  const cards: StatCard[] = [
+  const cards: Array<StatCard & { budget?: true }> = [
     {
       label: 'Total income',
       value: e.income != null && e.income > 0 ? m(e.income) : '—',
@@ -565,6 +570,7 @@ export async function exportExpensePdf(e: ExpenseExport) {
       value: e.budget > 0 ? pct(used) : '—',
       note: e.budget > 0 ? `of ${m(e.budget)} budget` : 'No budget set',
       accent: TONE_RGB[budgetTone(e.budget, e.totalSpent)],
+      budget: true,
     },
     {
       label: e.budget > 0 && remaining < 0 ? 'Budget overrun' : 'Budget remaining',
@@ -575,6 +581,7 @@ export async function exportExpensePdf(e: ExpenseExport) {
         ? `${e.daysRemaining} day${e.daysRemaining === 1 ? '' : 's'} left in month, today included`
         : 'Month complete',
       accent: remaining < 0 ? TONE_RGB.over : TONE_RGB.safe,
+      budget: true,
     },
     {
       label: 'Net cash flow',
@@ -583,7 +590,7 @@ export async function exportExpensePdf(e: ExpenseExport) {
       accent: (e.netCashFlow ?? 0) >= 0 ? TONE_RGB.safe : TONE_RGB.over,
     },
   ];
-  y = drawStatCards(doc, y, cards);
+  y = drawStatCards(doc, y, cards.filter((c) => !(e.trackOnly && c.budget)));
 
   /* ── This month against last ── */
   if (e.previous) {

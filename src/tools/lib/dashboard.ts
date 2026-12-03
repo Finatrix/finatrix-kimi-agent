@@ -21,6 +21,7 @@ import { computeInvestMatch, IM_RL, type ImAnswers } from './investmatch';
 import { investAnswerError } from './comparisonAssist';
 import { buildProfile, calcWealth } from './lifemap';
 import { readActivity } from './activity';
+import { budgetLinked } from './budgetLink';
 import { changeBetween, computeNetWorth, hasForeignAccounts, loadAccounts, netWorthSeries, type Change } from './netWorth';
 import { loadMarket, marketFor } from './markets';
 import { converterTo, effectiveRates } from './fx';
@@ -60,8 +61,16 @@ export interface DashboardSnapshot {
   monthlySpend: number | null;
   /** The part of `monthlySpend` saved, invested or transferred (`splitOutflow`). */
   monthlySetAside: number | null;
+  /** Needs and wants only — `monthlySpend` less what was set aside. */
+  monthlySpending: number | null;
   netCashflow: number | null;
   savingsRatePct: number | null;
+  /**
+   * False when the Expense Tracker is set to "Track expenses only"
+   * (lib/budgetLink.ts): Home leaves out the plan's figures and nudges, and
+   * the insights below carry none of them.
+   */
+  budgetLinked: boolean;
 
   goal: {
     name: string;
@@ -447,8 +456,11 @@ export function readDashboard(): DashboardSnapshot {
     : `Based on ${parts.length} of ${totalPillars} areas you've set up.`;
 
   // ── Insights (honest, derived — reuse the tools' own guidance) ───────────
+  const linked = budgetLinked();
   const insights: DashboardSnapshot['insights'] = [];
-  if (savingsRatePct != null) {
+  // The planned savings rate and Budget Builder's tips come from the budget,
+  // so a track-only user is not given them.
+  if (linked && savingsRatePct != null) {
     if (savingsRatePct >= 20) insights.push({ tone: 'ok', text: `You're saving ${savingsRatePct}% of income — at or above the 20% target.` });
     else if (savingsRatePct > 0) insights.push({ tone: 'info', text: `You're saving ${savingsRatePct}% of income. Nudging toward 20% compounds meaningfully.` });
   }
@@ -472,7 +484,7 @@ export function readDashboard(): DashboardSnapshot {
     if (deltaPct >= 15) insights.push({ tone: 'warn', text: `Spending is up ${deltaPct}% vs last month — worth a quick look at what changed.` });
     else if (deltaPct <= -15) insights.push({ tone: 'ok', text: `Spending is down ${Math.abs(deltaPct)}% vs last month — nice discipline.` });
   }
-  budgetTips.forEach((t) => { if (insights.length < 3) insights.push(t); });
+  if (linked) budgetTips.forEach((t) => { if (insights.length < 3) insights.push(t); });
   if (goal && goal.progressPct > 0 && insights.length < 3) insights.push({ tone: 'info', text: `${goal.name} is ${goal.progressPct}% funded — keep the SIP running to stay on track.` });
 
   // ── Next best action ─────────────────────────────────────────────────────
@@ -519,8 +531,10 @@ export function readDashboard(): DashboardSnapshot {
     income,
     monthlySpend,
     monthlySetAside: thisMonthSetAside,
+    monthlySpending: thisMonthConsumed,
     netCashflow,
     savingsRatePct,
+    budgetLinked: linked,
     goal,
     invest,
     netWorth,
@@ -530,7 +544,8 @@ export function readDashboard(): DashboardSnapshot {
     pillars,
     nextAction,
     achievements,
-    recommendations: recommendations.slice(0, 2),
+    // Track-only: no "rebalance your budget" or "find room to save" nudges.
+    recommendations: recommendations.filter((r) => linked || r.href !== '/tools/budget').slice(0, 2),
     recentActivity,
     updatedAt: Date.now(),
   };

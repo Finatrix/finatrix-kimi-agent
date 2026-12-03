@@ -60,6 +60,12 @@ export const SPLIT_PEOPLE_KEY = 'fx_split_people';
 export const SPLIT_ENTRIES_KEY = 'fx_split_entries';
 const BY_ID_KEYS: ReadonlySet<string> = new Set([TRIPS_KEY, SPLIT_PEOPLE_KEY, SPLIT_ENTRIES_KEY]);
 
+/**
+ * The Expense Tracker's budget link (`budgetLink.ts`): `{ mode, at }`, where
+ * `mode` is 'linked' or 'track' and `at` is when the user chose it.
+ */
+export const BUDGET_LINK_KEY = 'fx_budget_link';
+
 type Row = Record<string, unknown>;
 
 function parseArray(raw: string | null | undefined): Row[] | null {
@@ -382,6 +388,29 @@ export function mergeTrips(localRaw: string | null, remoteRaw: string | null): s
   return JSON.stringify(merged);
 }
 
+/** The budget link setting, or null when the value is not one. */
+export function parseBudgetLink(raw: string | null | undefined): { mode: 'linked' | 'track'; at: number } | null {
+  const v = parseObject(raw);
+  if (!v || (v.mode !== 'linked' && v.mode !== 'track')) return null;
+  const at = typeof v.at === 'string' ? Date.parse(v.at) : NaN;
+  return { mode: v.mode, at: Number.isFinite(at) ? at : 0 };
+}
+
+/**
+ * Two devices' budget link choices: the one made later wins, whichever device
+ * holds it. Without the stamp, the settings rule (cloud wins unless this device
+ * has an unsaved change) would let a phone that synced first quietly undo a
+ * choice made on the laptop a minute later. On a tie the cloud's stands, so a
+ * merge that changes nothing rewrites nothing.
+ */
+export function mergeBudgetLink(localRaw: string | null, remoteRaw: string | null): string | null {
+  const local = parseBudgetLink(localRaw);
+  const remote = parseBudgetLink(remoteRaw);
+  if (!local) return remote ? remoteRaw : (localRaw ?? remoteRaw ?? null);
+  if (!remote) return localRaw;
+  return local.at > remote.at ? localRaw : remoteRaw;
+}
+
 export interface BlobMergeOptions {
   /**
    * Keys this device changed and the cloud has not accepted yet. Its answer
@@ -458,6 +487,8 @@ export function mergeCloudBlob(
       value = mergeLearnedMerchants(localRaw, remoteRaw);
     } else if (BY_ID_KEYS.has(key)) {
       value = mergeTrips(localRaw, remoteRaw);
+    } else if (key === BUDGET_LINK_KEY) {
+      value = mergeBudgetLink(localRaw, remoteRaw);
     } else {
       value = pending.has(key) ? localRaw : (remoteRaw ?? localRaw);
     }
