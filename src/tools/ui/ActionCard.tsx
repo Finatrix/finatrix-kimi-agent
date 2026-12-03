@@ -10,6 +10,7 @@ import {
   saveBudgetAction, saveExpenseAction, undoBudgetAction, undoExpenseAction,
 } from '../ai/actions/execute';
 import type { CalcRow } from '../ai/actions/calculators';
+import { overlayEntryOnTop } from '../../hooks/useCloseOnBack';
 
 /**
  * The confirm card for an assistant action.
@@ -232,7 +233,8 @@ function BudgetCard({ action, onChange, onOpen }: {
 export function NavBridge({ navigateRef }: { navigateRef: React.MutableRefObject<((href: string) => void) | null> }) {
   const navigate = useNavigate();
   useEffect(() => {
-    navigateRef.current = (href: string) => navigate(href);
+    // From inside the AI panel: take over its history entry (useCloseOnBack).
+    navigateRef.current = (href: string) => navigate(href, { replace: overlayEntryOnTop() });
     return () => { navigateRef.current = null; };
   }, [navigate, navigateRef]);
   return null;

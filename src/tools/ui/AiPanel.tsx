@@ -4,6 +4,7 @@ import { useInRouterContext } from 'react-router';
 import { useInertOutside } from '../../hooks/useInertOutside';
 import { useAuth } from '../../context/AuthContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useCloseOnBack } from '../../hooks/useCloseOnBack';
 import { useSheetDrag } from '../../hooks/useSheetDrag';
 import { useCurrency } from '../CurrencyContext';
 import { Icon } from './Icon';
@@ -151,6 +152,8 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
   }, []);
 
   useBodyScrollLock(true);
+  // Back closes the panel rather than changing the page behind it (M42).
+  useCloseOnBack(onClose);
 
   // Drop every other account's transcript from this device. A storage write, so
   // it belongs in an effect; the load itself happens during render above.

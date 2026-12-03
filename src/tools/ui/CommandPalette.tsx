@@ -8,6 +8,7 @@ import { useCareersAccess } from '../../lib/careersAccess';
 import { useTheme } from '../../context/ThemeContext';
 import { useOptionalCurrency } from '../CurrencyContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { overlayEntryOnTop, useCloseOnBack } from '../../hooks/useCloseOnBack';
 import { track } from '../../lib/analytics';
 import { Icon } from './Icon';
 import { useOptionalToast } from './Toast';
@@ -87,6 +88,10 @@ export default function CommandPalette({
 
   useBodyScrollLock(true);
 
+  // On a touch screen there is no keyboard to hint at: no arrow keys, no Esc.
+  const [touch] = useState(() => typeof window.matchMedia === 'function'
+    && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+
   const { open: careersOpen } = useCareersAccess();
   const commands = useMemo(
     () => buildCommands({ signedIn: !!user, currency: currency?.code ?? null, theme, surface, careersOpen }),
@@ -127,6 +132,9 @@ export default function CommandPalette({
     });
   }, [onClose]);
 
+  // Back (browser, iPhone swipe, Android key) closes the palette, not the page.
+  useCloseOnBack(close);
+
   const run = useCallback(
     (cmd: Command) => {
       track('command_run', { action: cmd.id, kind: cmd.effect.kind });
@@ -135,10 +143,12 @@ export default function CommandPalette({
       const effect = cmd.effect;
       switch (effect.kind) {
         case 'navigate':
-          navigate(effect.to);
+          // Replace the palette's own history entry, so Back from the new page
+          // returns to the page the palette was opened on.
+          navigate(effect.to, { replace: overlayEntryOnTop() });
           break;
         case 'logSpend':
-          navigate(`/tools/expenses?add=${encodeURIComponent(effect.text)}`);
+          navigate(`/tools/expenses?add=${encodeURIComponent(effect.text)}`, { replace: overlayEntryOnTop() });
           break;
         case 'theme':
           setTheme(effect.theme);
@@ -255,7 +265,7 @@ export default function CommandPalette({
             onChange={(e) => { setQuery(e.target.value); setActive(0); }}
           />
           <button ref={closeRef} type="button" className="fx-cmdk-close" onClick={close}>
-            Esc
+            {touch ? 'Close' : 'Esc'}
           </button>
         </div>
 
@@ -291,11 +301,13 @@ export default function CommandPalette({
           )}
         </div>
 
-        <p className="fx-cmdk-foot">
-          <span><kbd>↑</kbd><kbd>↓</kbd> to move</span>
-          <span><kbd>↵</kbd> to open</span>
-          <span><kbd>Esc</kbd> to close</span>
-        </p>
+        {!touch && (
+          <p className="fx-cmdk-foot">
+            <span><kbd>↑</kbd><kbd>↓</kbd> to move</span>
+            <span><kbd>↵</kbd> to open</span>
+            <span><kbd>Esc</kbd> to close</span>
+          </p>
+        )}
         <p className="sr-only" role="status" aria-live="polite">
           {results.length === 0
             ? 'No results'
