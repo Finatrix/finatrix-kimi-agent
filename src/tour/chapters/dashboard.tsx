@@ -91,7 +91,7 @@ function DashboardGood({ fmt, code }: OutputProps) {
         <div className="tour-out-tile"><span>Budgeted income</span><b>{fmt(ex.income)}</b></div>
         <div className="tour-out-tile"><span>Planned saving</span><b>{ex.rate}%</b></div>
         <div className="tour-out-tile"><span>Recorded spending</span><b>{fmt(ex.spending)}</b></div>
-        <div className="tour-out-tile"><span>Income less spending</span><b>{fmt(ex.left)}</b></div>
+        <div className="tour-out-tile"><span>Income less money out</span><b>{fmt(ex.left)}</b></div>
       </div>
       <span className="tour-out-chip">Month reviewed · one change noted</span>
     </div>

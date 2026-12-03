@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  computeAnalyticsSummary,
+  computeDailyHeatmap,
   computeStreaks,
   detectRecurring,
   generateInsights,
@@ -152,5 +154,40 @@ describe('generateInsights', () => {
     const items = [tx('2026-05-02', 9500, { category: 'rent' })];
     const ids = generateInsights(items, '2026-05', 10000, CATS, NOW).map((i) => i.id);
     expect(ids).toContain('large_tx');
+  });
+});
+
+describe('computeAnalyticsSummary — top category (M11)', () => {
+  it('names the biggest SPENDING category, never an investment or transfer', () => {
+    const cats = new Map(CATS)
+      .set('stocks', { k: 'stocks', l: 'Investment for Loan', ic: 'trending', section: 'save' });
+    const items = [
+      tx('2026-07-02', 900, { category: 'stocks' }),
+      tx('2026-07-03', 300, { category: 'groceries' }),
+      tx('2026-07-04', 50, { category: 'transfers' }),
+    ];
+    const s = computeAnalyticsSummary(items, cats);
+    expect(s.topCategory).toMatchObject({ key: 'groceries', total: 300 });
+  });
+
+  it('has no top category when nothing logged is spending', () => {
+    const cats = new Map(CATS).set('stocks', { k: 'stocks', l: 'Stocks', ic: 'trending', section: 'save' });
+    expect(computeAnalyticsSummary([tx('2026-07-02', 900, { category: 'stocks' })], cats).topCategory).toBeNull();
+  });
+});
+
+describe('computeDailyHeatmap — week start (m131)', () => {
+  // 1 Nov 2026 is a Sunday.
+  it('starts weeks on Monday by default', () => {
+    const days = computeDailyHeatmap([], '2026-11');
+    expect(days[0]).toMatchObject({ date: '2026-11-01', dow: 6, week: 0 });
+    expect(days[1]).toMatchObject({ date: '2026-11-02', dow: 0, week: 1 });
+  });
+
+  it('follows a Sunday-first locale, as the Calendar does', () => {
+    const days = computeDailyHeatmap([], '2026-11', 0);
+    expect(days[0]).toMatchObject({ date: '2026-11-01', dow: 0, week: 0 });
+    expect(days[6]).toMatchObject({ date: '2026-11-07', dow: 6, week: 0 });
+    expect(days[7]).toMatchObject({ date: '2026-11-08', dow: 0, week: 1 });
   });
 });

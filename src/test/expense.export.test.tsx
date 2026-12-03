@@ -117,6 +117,23 @@ describe('expense export completeness', () => {
     expect(csvTransactionRows(await dl.text())).toHaveLength(20);
   });
 
+  it('averages a selection over the days elapsed, not the whole month\'s figure (m51)', async () => {
+    seed(20);
+    const dl = captureDownloads();
+    render(<MemoryRouter><CurrencyProvider><ExpensePage /></CurrencyProvider></MemoryRouter>);
+
+    const txCard = screen.getByText('Transactions').closest('.card') as HTMLElement;
+    fireEvent.click(within(txCard).getByText('Select'));
+    fireEvent.click(within(txCard).getByLabelText(/^Toggle selection for Merchant 0,/));
+    fireEvent.click(within(txCard).getByText('Export ▾'));
+    fireEvent.click(within(txCard).getByText('Export CSV'));
+
+    await waitFor(() => expect(dl.count()).toBe(1));
+    const line = (await dl.text()).split('\n').find((l) => l.startsWith('Daily average')) ?? '';
+    const shown = Number(line.split(',').slice(1).join('').replace(/[^0-9.]/g, ''));
+    expect(Math.abs(shown - 100 / new Date().getDate())).toBeLessThanOrEqual(0.5); // shown in whole units
+  });
+
   it('carries the summary a financial report needs', () => {
     seed(12);
     localStorage.setItem('fx_bb_data', JSON.stringify({

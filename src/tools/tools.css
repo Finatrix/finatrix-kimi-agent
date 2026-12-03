@@ -260,12 +260,18 @@ html:has(.fx-tools:not(.fx-scope)) { --scroll-offset: 60px; }
 .fx-tools .fx-add-fab:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 /* Inside the shared dock (ui/dockSlots.ts): same row and height as its neighbours. */
 .fx-tools.fx-add-dock.is-docked { position: static; }
+/* On a phone, where every figure ends under it, it steps aside while the page
+   scrolls down (m62) and is back on any scroll up, at the foot, or on focus. */
+.fx-tools.fx-add-dock { transition: opacity .18s ease, transform .18s ease; }
+@media (max-width: 760px) {
+  .fx-tools.fx-add-dock.is-away:not(:focus-within) { opacity: 0; transform: translateY(12px); pointer-events: none; }
+}
 .fx-tools.fx-add-dock.is-docked .fx-add-fab { width: var(--ctl-h-lg); height: var(--ctl-h-lg); }
 @keyframes fxAddFabIn { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
 /* Matches the AI dock's own small-screen inset, so the two stay one column. */
 @media (max-width: 380px) { .fx-tools.fx-add-dock { right: 12px; } }
 @media (prefers-reduced-motion: reduce) {
-  .fx-tools .fx-add-fab { transition: none; animation: none; }
+  .fx-tools .fx-add-fab, .fx-tools.fx-add-dock { transition: none; animation: none; }
   .fx-tools .fx-add-fab:hover, .fx-tools .fx-add-fab:active { transform: none; scale: none; }
 }
 @media print { .fx-tools.fx-add-dock { display: none; } }

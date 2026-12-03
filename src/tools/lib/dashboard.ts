@@ -58,6 +58,8 @@ export interface DashboardSnapshot {
 
   income: number | null;
   monthlySpend: number | null;
+  /** The part of `monthlySpend` saved, invested or transferred (`splitOutflow`). */
+  monthlySetAside: number | null;
   netCashflow: number | null;
   savingsRatePct: number | null;
 
@@ -516,6 +518,7 @@ export function readDashboard(): DashboardSnapshot {
     healthBasis,
     income,
     monthlySpend,
+    monthlySetAside: thisMonthSetAside,
     netCashflow,
     savingsRatePct,
     goal,

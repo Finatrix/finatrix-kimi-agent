@@ -262,10 +262,11 @@ test('a trip budget, a statement amount, and a flight booked before the trip', a
   // 48,000 − (2,995.40 + 18,500) = 26,504.60 left.
   await expect(strip).toContainText('₹26,505 left');
 
-  // The month's budget figures say how much came from the trip.
+  // The month's budget figures say how much came from the trip. Saving the
+  // flight opens its own month, so early in a month that is last month's view.
   const sameMonth = flightDay.slice(0, 7) === (await localDay(page, 0)).slice(0, 7);
   await expect(page.locator('.fx-trip-share')).toContainText(
-    `Includes ${sameMonth ? '₹21,495' : '₹2,995'} from the United Arab Emirates trip.`,
+    `Includes ${sameMonth ? '₹21,495' : '₹18,500'} from the United Arab Emirates trip.`,
   );
 
   // The summary counts the flight and shows the budget.

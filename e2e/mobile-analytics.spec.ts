@@ -42,7 +42,7 @@ test('Analytics tab does not overflow horizontally on mobile with dense data', a
   await page.reload();
 
   await page.getByRole('tab', { name: 'Analytics' }).click();
-  await expect(page.getByText(/Avg per month/i)).toBeVisible();
+  await expect(page.getByText(/Avg money out a month/i)).toBeVisible();
   await noHorizontalScroll(page);
 
   // Scroll through the whole tab; nothing should push the page wider.

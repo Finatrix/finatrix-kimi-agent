@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import KeyboardBar from '../components/KeyboardBar';
 import { AmountInput } from '../tools/ui/AmountInput';
@@ -59,6 +59,35 @@ describe('KeyboardBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(document.activeElement).not.toBe(field);
     expect(screen.queryByRole('toolbar')).toBeNull();
+  });
+
+  it('stays up until the tap that left the field has landed, so the sheet does not move under it', async () => {
+    touchDevice(true);
+    render(<><Harness /><button type="button">Groceries</button></>);
+    const field = screen.getByLabelText('Amount') as HTMLInputElement;
+    field.focus();
+    fireEvent.focusIn(field);
+    expect(screen.getByRole('toolbar')).toBeInTheDocument();
+
+    // A press on a button: the field blurs at mousedown, the click comes at the release.
+    const button = screen.getByRole('button', { name: 'Groceries' });
+    fireEvent.pointerDown(button);
+    button.focus();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(screen.getByRole('toolbar')).toBeInTheDocument();
+    fireEvent.pointerUp(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull());
+  });
+
+  it('closes on a blur with no press, once the event has finished', async () => {
+    touchDevice(true);
+    render(<Harness />);
+    const field = screen.getByLabelText('Amount') as HTMLInputElement;
+    field.focus();
+    fireEvent.focusIn(field);
+    field.blur();
+    await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull());
   });
 
   it('in a browser, leaves ordinary text fields to the browser', () => {

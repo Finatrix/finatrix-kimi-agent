@@ -104,7 +104,7 @@ export default function SubscriptionsPage() {
   return (
     <div className="fx-page">
       <PageHead chip="Subscriptions" chipColor="var(--gold)" icon="subs" title="What your subscriptions cost a year.">
-        Every subscription and recurring payment FinatriX has seen repeat in your expenses, with a
+        Every subscription and recurring payment in your expenses, with a
         reminder before each renewal and before a free trial ends. Nothing here is invented.
       </PageHead>
 
@@ -113,14 +113,14 @@ export default function SubscriptionsPage() {
           <Icon name="subs" size={40} style={{ color: 'var(--ink3)', marginBottom: 12 }} />
           <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>No subscriptions spotted yet</div>
           <p className="note" style={{ maxWidth: 380, margin: '0 auto 16px' }}>
-            A subscription shows up once it has repeated: log it in the Subscriptions category, or mark an
-            expense as recurring, in two different months.
+            Log a subscription in the Subscriptions category, or mark a spend as recurring, and it shows
+            up here. Rent and other bills stay out.
           </p>
           <Link to="/tools/expenses" className="btn btn-sm" style={{ textDecoration: 'none' }}>Log expenses</Link>
         </div>
       ) : (
         <div className="card" style={{ marginBottom: 14 }} role="group" aria-label="Yearly cost">
-          <div className="note" style={{ marginBottom: 4 }}>{count} {count === 1 ? 'subscription' : 'subscriptions'} cost about</div>
+          <div className="note" style={{ marginBottom: 4 }}>{count} {count === 1 ? 'subscription costs' : 'subscriptions cost'} about</div>
           <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.1 }}>{cfmt(radar.yearlyTotal)} <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink2)' }}>a year</span></div>
           <p className="note" style={{ marginTop: 6 }}>About {cfmt(radar.monthlyTotal)} a month, from the average of what you logged. An estimate: prices change.</p>
         </div>
@@ -217,9 +217,9 @@ export default function SubscriptionsPage() {
       </section>
 
       <MethodologyNote summary="How this is worked out">
-        A subscription appears once it has repeated: expenses in the Subscriptions category, or marked
-        recurring, logged with the same merchant in two or more months. The yearly cost is the average
-        you logged times twelve. The usual day is the day of your last logged payment, and the next date
+        A subscription is a spend in the Subscriptions category, or one you marked recurring, grouped by
+        merchant. Bills in Needs, such as rent, and savings or transfers are left out. The yearly cost is
+        the average you logged times twelve; in its first month, what you paid that month times twelve. The usual day is the day of your last logged payment, and the next date
         follows from it. Reminders arrive in the evening notification, never more than the three a day
         the app already sends, and carry no amounts. A subscription you have cancelled keeps showing,
         because the app cannot know, so switch its reminder off.
