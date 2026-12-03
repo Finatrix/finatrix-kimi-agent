@@ -92,7 +92,10 @@ self.addEventListener('install', (event) => {
     await Promise.all(entryAssets.map((u) => assets.add(u)));
     // Stored as a fresh response. The host answers /index.html with a redirect
     // to /, and a response that followed a redirect cannot answer a navigation.
-    await shell.put(SHELL_URL, new Response(html, { status: res.status, statusText: res.statusText, headers: res.headers }));
+    // Only safe headers: `html` is already decoded, so the network response's
+    // Content-Encoding / Content-Length would mislabel this body offline.
+    const headers = { 'content-type': res.headers.get('content-type') || 'text/html; charset=utf-8' };
+    await shell.put(SHELL_URL, new Response(html, { status: res.status, statusText: res.statusText, headers }));
   })());
 });
 

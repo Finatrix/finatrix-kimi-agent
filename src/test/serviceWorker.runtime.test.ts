@@ -251,3 +251,21 @@ describe('the page\'s update check (m125)', () => {
     expect(w.cache.put).toHaveBeenCalled();
   });
 });
+
+describe('the cached app shell', () => {
+  it('is stored with safe headers only: the decoded body must not claim the network encoding or length', async () => {
+    const w = worker();
+    w.fetch.mockResolvedValue(new Response('<script type="module" src="/assets/index-abc.js"></script>', {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'br', 'content-length': '12', 'x-other': '1' },
+    }));
+    const install = w.dispatch('install');
+    await install.settled();
+    const call = w.cache.put.mock.calls.find(([url]) => url === '/index.html');
+    expect(call).toBeDefined();
+    const stored = call![1] as Response;
+    expect(stored.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(stored.headers.get('content-encoding')).toBeNull();
+    expect(stored.headers.get('content-length')).toBeNull();
+    expect(await stored.text()).toContain('/assets/index-abc.js');
+  });
+});
