@@ -109,6 +109,15 @@ describe('tour registry', () => {
     }
   });
 
+  it('points the shell steps at controls a phone actually shows (M41)', () => {
+    const steps = CHAPTERS.flatMap((c) => c.steps.map((s) => ({ id: `${c.id}.${s.id}`, target: s.target ?? '', body: s.body })));
+    // The AI dock is an empty strip on a phone (AI lives in the app bar there),
+    // so the spotlight drew a thin line instead of the button.
+    expect(steps.filter((s) => s.target.includes('"shell-ai"')).map((s) => s.id)).toEqual([]);
+    // The phone has one tab bar and no "More" tab; copy must not send people to it.
+    expect(steps.filter((s) => /\bMore\b/.test(s.body)).map((s) => s.id)).toEqual([]);
+  });
+
   it('ends every chapter with a "what good looks like" step that shows an example', () => {
     for (const c of CHAPTERS) {
       const last = c.steps[c.steps.length - 1];

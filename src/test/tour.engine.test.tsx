@@ -170,6 +170,24 @@ describe('tour engine — spotlight', () => {
     expect(onClose).not.toHaveBeenCalled();
   }, 15000);
 
+  it('shows the first step at once when the chapter\'s first plain target is absent (M41)', async () => {
+    // Expenses' first plain target (the review card) only exists when there is
+    // something to review. Waiting on that one target left a blank screen for
+    // the full first-step timeout, and the tour looked as if it had closed.
+    const chapter: TourChapter = { ...CHAPTER, steps: [step('absent'), step('a', { before: () => {} })] };
+    render(
+      <MemoryRouter initialEntries={['/tools/demo']}>
+        <AuthProvider>
+          <Routes><Route path="/tools/demo" element={<DemoPage />} /></Routes>
+          <TourRoot request={{ kind: 'chapter', id: 'demo', step: 'a' }} onClose={vi.fn()} chapters={[chapter]} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    const started = Date.now();
+    expect(await screen.findByRole('dialog', { name: 'Step a' }, { timeout: 2500 })).toBeInTheDocument();
+    expect(Date.now() - started).toBeLessThan(2500);
+  });
+
   it('opens on the intro scene and goes to the steps from there', async () => {
     renderTour(vi.fn(), { kind: 'chapter', id: 'demo' });
     const intro = await screen.findByRole('dialog', { name: 'Demo tool tour' });

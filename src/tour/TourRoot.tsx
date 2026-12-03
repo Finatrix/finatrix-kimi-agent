@@ -387,8 +387,12 @@ function StepRunner(p: StepRunnerProps) {
         navigating.current = true;
         navigate(chapter.route);
       }
-      const probe = chapter.steps.find((s) => s.target && !s.before && !s.route);
-      if (probe?.target) await waitForShown(probe.target, FIRST_WAIT_MS);
+      // Wait for the page to mount: any one of the chapter's own targets will
+      // do. Waiting on a single target stalled for the full timeout, with
+      // nothing on screen, whenever that one was absent (Expenses' review card
+      // shows only when there is something to review), so the tour looked closed.
+      const probe = chapter.steps.filter((s) => s.target && !s.route).map((s) => s.target).join(', ');
+      if (probe) await waitForShown(probe, FIRST_WAIT_MS);
       if (!live) return;
       navigating.current = false;
       plan.current = planSteps(chapter.steps, env, (sel) => !!findShown(sel));
