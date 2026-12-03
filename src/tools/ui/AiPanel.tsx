@@ -301,7 +301,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
     // Explicit permission before the first question leaves for a third-party
     // AI (App Review 5.1.2(i)). Setup help is answered on the device and a
     // guest's question never leaves it, so neither needs asking.
-    if (uid && !hasAiConsent() && !(kind === 'chat' && setupHelp(text))) {
+    if (uid && !hasAiConsent(uid) && !(kind === 'chat' && setupHelp(text))) {
       setConsentFor({ text, kind });
       return null;
     }
@@ -432,7 +432,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
       return;
     }
     // The existing AI consent covers voice, and is asked before the mic opens.
-    if (!hasAiConsent()) {
+    if (!hasAiConsent(uid)) {
       setConsentFor({ text: '', kind: 'voice' });
       return;
     }
@@ -457,7 +457,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
 
   const allowAi = () => {
     const held = consentFor;
-    setAiConsent(true);
+    setAiConsent(uid, true);
     setConsentFor(null);
     if (held?.kind === 'voice') voice.start();
     else if (held) void send(held.text, held.kind);

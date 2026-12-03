@@ -103,7 +103,18 @@ describe('voice in FinatriX AI', () => {
     h.heard = [{ kind: 'heard', text: 'What is an index fund?' }];
     fireEvent.click(screen.getByRole('button', { name: 'Allow and start talking' }));
     await waitFor(() => expect(h.spoken).toHaveLength(1));
-    expect(localStorage.getItem('fx_ai_consent')).toBe('1');
+    const { hasAiConsent } = await import('../lib/ai/consent');
+    expect(hasAiConsent('user-1')).toBe(true);
+  });
+
+  it('keeps the microphone shut on another account’s permission', async () => {
+    const { setAiConsent } = await import('../lib/ai/consent');
+    setAiConsent('user-2', true);
+    h.heard = [{ kind: 'heard', text: 'What is an index fund?' }];
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Talk hands-free' }));
+    expect(await screen.findByText('Talk to FinatriX AI?')).toBeInTheDocument();
+    expect(h.questions).toHaveLength(0);
   });
 
   it('runs a hands-free back-and-forth and stops after a pause', async () => {

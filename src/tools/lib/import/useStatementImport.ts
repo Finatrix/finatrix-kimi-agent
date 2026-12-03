@@ -25,7 +25,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readStatementLayout } from '../../ai/statementLayout';
 import { categorizeDescriptions, type CategoryOption } from '../../ai/statementCategorize';
-import { setAiConsent } from '../../../lib/ai/consent';
+import { aiConsentOwner, setAiConsent } from '../../../lib/ai/consent';
 import type { ExpenseItem } from '../expense';
 import { applySuggestions, pendingDescriptions } from './categorize';
 import { markDuplicates } from './dedupe';
@@ -502,8 +502,12 @@ export function useStatementImport({
   const summary = useMemo(() => (drafts.length ? summarize(drafts) : EMPTY_SUMMARY), [drafts]);
 
   const allowAi = useCallback(() => {
-    setAiConsent(true);
-    runAi(drafts, runId.current);
+    const id = runId.current;
+    // The yes belongs to the account the categoriser sends for.
+    void aiConsentOwner().then((owner) => {
+      setAiConsent(owner, true);
+      if (runId.current === id) runAi(drafts, id);
+    });
   }, [drafts, runAi]);
 
   const declineAi = useCallback(() => setAiPhase('skipped'), []);

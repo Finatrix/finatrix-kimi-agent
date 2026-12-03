@@ -48,7 +48,7 @@ export default function CareersSettings() {
   const { notify } = useToast();
 
   const [usageToday, setUsageToday] = useState<number | null>(null);
-  const [aiConsent, setAiConsent] = useAiConsent();
+  const [aiConsent, setAiConsent] = useAiConsent(user?.id);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [wiping, setWiping] = useState(false);

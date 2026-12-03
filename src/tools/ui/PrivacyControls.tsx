@@ -14,7 +14,7 @@ export default function PrivacyControls() {
   const [optOut, setOptOut] = useState(analyticsOptedOut);
   const [status, setStatus] = useState('');
   const [confirmChat, setConfirmChat] = useState(false);
-  const [aiConsent, setAiConsent] = useAiConsent();
+  const [aiConsent, setAiConsent] = useAiConsent(user?.id);
   const onDevice = useOnDeviceAi();
   const [onDeviceOn, setOnDeviceOn] = useOnDevicePreference();
   // Shown only on a phone that has (or is getting) its own AI model.
@@ -29,7 +29,7 @@ export default function PrivacyControls() {
     <p>Know what is saved, what is shared and which choices apply to this device. <Link to="/security" className="fx-prose-link">Who stores your data and who can see it</Link>.</p>
     <dl className="fx-plan-stats">
       <div><dt>Finance records</dt><dd style={{ fontSize: 14 }}>{user ? 'Local storage + account sync' : 'Stored on this device'}</dd></div>
-      <div><dt>FinatriX AI</dt><dd style={{ fontSize: 14 }}>{aiConsent ? 'Allowed on this device' : 'Asks before sending anything'}</dd></div>
+      <div><dt>FinatriX AI</dt><dd style={{ fontSize: 14 }}>{aiConsent ? (user ? 'Allowed for this account' : 'Allowed on this device') : 'Asks before sending anything'}</dd></div>
       <div><dt>Written setup help</dt><dd style={{ fontSize: 14 }}>Answered on your device</dd></div>
     </dl>
     <label className="fx-checkrow" style={{ display: 'flex', gap: 10 }} data-tour="settings-analytics">

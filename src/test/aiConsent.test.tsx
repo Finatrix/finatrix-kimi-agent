@@ -14,21 +14,34 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 
 const h = vi.hoisted(() => ({
   token: 'token' as string | null,
+  /** The account the stored session belongs to. */
+  sessionUser: 'user-1',
   invoked: 0,
   user: { id: 'user-1' } as { id: string } | null,
   requests: [] as Array<{ task: string; user: string }>,
 }));
+
+/** A stored session for `h.sessionUser`, or none when `h.token` is null. */
+function mockSession() {
+  vi.doMock('../lib/supabase', () => ({
+    isSupabaseConfigured: true,
+    supabase: {
+      auth: {
+        getUser: async () => ({ data: { user: null } }),
+        getSession: async () => ({ data: { session: h.token ? { user: { id: h.sessionUser } } : null } }),
+      },
+    },
+  }));
+}
 
 describe('transport', () => {
   beforeEach(() => {
     vi.resetModules();
     localStorage.clear();
     h.token = 'token';
+    h.sessionUser = 'user-1';
     h.invoked = 0;
-    vi.doMock('../lib/supabase', () => ({
-      isSupabaseConfigured: true,
-      supabase: { auth: { getUser: async () => ({ data: { user: null } }) } },
-    }));
+    mockSession();
     vi.doMock('../lib/functions', () => ({
       readAccessToken: async () => h.token,
       invokeAuthed: async () => {
@@ -56,10 +69,10 @@ describe('transport', () => {
   it('sends once permission is given, and stops again when it is withdrawn', async () => {
     const { setAiConsent } = await import('../lib/ai/consent');
     const { requestCompletion } = await import('../lib/ai/transport');
-    setAiConsent(true);
+    setAiConsent('user-1', true);
     await expect(requestCompletion({ task: 'chat', system: 's', user: 'u' })).resolves.toMatchObject({ ok: true });
     expect(h.invoked).toBe(1);
-    setAiConsent(false);
+    setAiConsent('user-1', false);
     await expect(requestCompletion({ task: 'chat', system: 's', user: 'u' })).resolves.toMatchObject({ kind: 'no-consent' });
     expect(h.invoked).toBe(1);
   });
@@ -111,7 +124,9 @@ describe('AI panel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Allow and send' }));
     expect(await screen.findByText('You spent 670 this month.')).toBeInTheDocument();
     expect(h.requests).toHaveLength(1);
-    expect(localStorage.getItem('fx_ai_consent')).toBe('1');
+    const { hasAiConsent } = await import('../lib/ai/consent');
+    expect(hasAiConsent('user-1')).toBe(true);
+    expect(hasAiConsent('user-2')).toBe(false);
 
     ask('And last month?');
     await waitFor(() => expect(h.requests).toHaveLength(2));
@@ -128,6 +143,16 @@ describe('AI panel', () => {
     expect(localStorage.getItem('fx_ai_consent')).toBeNull();
   });
 
+  it('asks again when a different account uses the same device', async () => {
+    const { setAiConsent } = await import('../lib/ai/consent');
+    setAiConsent('user-1', true);
+    h.user = { id: 'user-2' };
+    await renderPanel();
+    ask('Where did my money go this month?');
+    expect(await screen.findByRole('group', { name: 'Send this to an AI provider?' })).toBeInTheDocument();
+    expect(h.requests).toHaveLength(0);
+  });
+
   it('never asks a guest, whose questions stay on the device', async () => {
     h.user = null;
     await renderPanel();
@@ -142,6 +167,9 @@ describe('statement import', () => {
   beforeEach(() => {
     vi.resetModules();
     localStorage.clear();
+    h.token = 'token';
+    h.sessionUser = 'user-1';
+    mockSession();
   });
 
   it('turns a refusal into a question, and asking again after "allow" runs the categoriser', async () => {
@@ -149,7 +177,8 @@ describe('statement import', () => {
     vi.doMock('../tools/ai/statementCategorize', () => ({
       categorizeDescriptions: async () => {
         calls += 1;
-        return localStorage.getItem('fx_ai_consent') === '1'
+        const { hasAiConsent } = await import('../lib/ai/consent');
+        return hasAiConsent('user-1')
           ? { ok: true, suggestions: new Map(), model: 'm', asked: 1 }
           : { ok: false, message: 'Nothing was sent.', retryable: false, needsConsent: true };
       },
@@ -172,8 +201,114 @@ describe('statement import', () => {
     await act(async () => { result.current.allowAi(); });
     await waitFor(() => expect(result.current.aiPhase).toBe('done'));
     expect(calls).toBe(2);
-    expect(localStorage.getItem('fx_ai_consent')).toBe('1');
+    // Stored for the account whose session the categoriser sends with.
+    const { hasAiConsent } = await import('../lib/ai/consent');
+    expect(hasAiConsent('user-1')).toBe(true);
+    expect(hasAiConsent(null)).toBe(false);
   });
 
 
+});
+
+/**
+ * Permission belongs to the account that gave it (M27): a shared phone must not
+ * send the next person's data to an AI provider because somebody else agreed.
+ */
+describe('permission belongs to an account', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    localStorage.clear();
+    h.token = 'token';
+    h.sessionUser = 'user-1';
+    h.invoked = 0;
+    // The panel tests above replace the transport; these need the real one.
+    vi.doUnmock('../lib/ai/transport');
+    mockSession();
+    vi.doMock('../lib/functions', () => ({
+      readAccessToken: async () => h.token,
+      invokeAuthed: async () => {
+        h.invoked += 1;
+        return { data: { content: '{"answer":"ok"}', model: 'm' }, error: null, reason: null };
+      },
+    }));
+  });
+
+  it('keeps each account, and the signed-out device, separate', async () => {
+    const { hasAiConsent, setAiConsent } = await import('../lib/ai/consent');
+    setAiConsent('user-1', true);
+    expect(hasAiConsent('user-1')).toBe(true);
+    expect(hasAiConsent('user-2')).toBe(false);
+    expect(hasAiConsent(null)).toBe(false);
+
+    setAiConsent(null, true);
+    expect(hasAiConsent('')).toBe(true);
+    expect(hasAiConsent('user-2')).toBe(false);
+
+    // Withdrawing is per account too.
+    setAiConsent('user-1', false);
+    expect(hasAiConsent('user-1')).toBe(false);
+    expect(hasAiConsent(null)).toBe(true);
+  });
+
+  it('sends nothing after sign-out, account switch or deletion until the new account agrees', async () => {
+    const { setAiConsent } = await import('../lib/ai/consent');
+    const { requestCompletion } = await import('../lib/ai/transport');
+    const req = { task: 'chat', system: 's', user: 'u' };
+    setAiConsent('user-1', true);
+    await expect(requestCompletion(req)).resolves.toMatchObject({ ok: true });
+
+    // Signed out: told to sign in; user-1's yes does not cover the device.
+    h.token = null;
+    await expect(requestCompletion(req)).resolves.toMatchObject({ ok: false, kind: 'no-session' });
+
+    // Somebody else signs in — or user-1 deleted the account and a new one is
+    // made. Nothing ran at sign-out or deletion, and still nothing is sent.
+    h.token = 'token';
+    h.sessionUser = 'user-2';
+    await expect(requestCompletion(req)).resolves.toEqual({ ok: false, kind: 'no-consent', message: '' });
+    expect(h.invoked).toBe(1);
+
+    setAiConsent('user-2', true);
+    await expect(requestCompletion(req)).resolves.toMatchObject({ ok: true });
+    expect(h.invoked).toBe(2);
+  });
+
+  it('hands a yes given before 2.0.1 to the first account that signs in, once', async () => {
+    localStorage.setItem('fx_ai_consent', '1');
+    const { hasAiConsent } = await import('../lib/ai/consent');
+    // Read while signed out: not the device's, and still there for the account.
+    expect(hasAiConsent(null)).toBe(false);
+    expect(localStorage.getItem('fx_ai_consent')).toBe('1');
+    // The returning user is not asked again…
+    expect(hasAiConsent('user-1')).toBe(true);
+    expect(JSON.parse(localStorage.getItem('fx_ai_consent')!)).toEqual({ 'user-1': 1 });
+    // …and nobody after them inherits it.
+    expect(hasAiConsent('user-2')).toBe(false);
+    expect(hasAiConsent(null)).toBe(false);
+  });
+
+  it('lets an existing user keep using AI through the transport after updating', async () => {
+    localStorage.setItem('fx_ai_consent', '1');
+    const { requestCompletion } = await import('../lib/ai/transport');
+    await expect(requestCompletion({ task: 'chat', system: 's', user: 'u' })).resolves.toMatchObject({ ok: true });
+  });
+
+  it('counts a yes it cannot store as the account’s as nobody’s', async () => {
+    localStorage.setItem('fx_ai_consent', '1');
+    const { hasAiConsent } = await import('../lib/ai/consent');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    try {
+      expect(hasAiConsent('user-1')).toBe(false);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it('ignores a damaged record instead of reading it as a yes', async () => {
+    localStorage.setItem('fx_ai_consent', '{"user-1":true,');
+    const { hasAiConsent } = await import('../lib/ai/consent');
+    expect(hasAiConsent('user-1')).toBe(false);
+  });
 });

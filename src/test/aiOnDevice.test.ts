@@ -32,7 +32,12 @@ function mockNative() {
 function mockCloud() {
   vi.doMock('../lib/supabase', () => ({
     isSupabaseConfigured: true,
-    supabase: { auth: { getUser: async () => ({ data: { user: null } }) } },
+    supabase: {
+      auth: {
+        getUser: async () => ({ data: { user: null } }),
+        getSession: async () => ({ data: { session: { user: { id: 'user-1' } } } }),
+      },
+    },
   }));
   vi.doMock('../lib/functions', () => ({
     readAccessToken: async () => 'token',
@@ -201,6 +206,16 @@ describe('the transport', () => {
     await expect(requestCompletion(req)).resolves.toEqual({ ok: false, kind: 'no-consent', message: '' });
     expect(h.generate).not.toHaveBeenCalled();
     expect(h.statusCalls).toHaveLength(0);
+    expect(h.invoked).toBe(0);
+  });
+
+  it('does not reach the phone’s model on another account’s permission', async () => {
+    const { setAiConsent } = await import('../lib/ai/consent');
+    setAiConsent('user-2', true);
+    setAiConsent(null, true);
+    const { requestCompletion } = await import('../lib/ai/transport');
+    await expect(requestCompletion(req)).resolves.toEqual({ ok: false, kind: 'no-consent', message: '' });
+    expect(h.generate).not.toHaveBeenCalled();
     expect(h.invoked).toBe(0);
   });
 
