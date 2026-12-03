@@ -96,11 +96,11 @@ export async function syncReminders(now = new Date()): Promise<void> {
   const plan = currentPlan(now);
   if (isNativeApp()) {
     const native = await import('../../native/reminders');
-    // The apps ask for the system permission themselves, once, the first time
-    // the tools open; after that the state is the person's, in device settings.
-    // Never schedule into a permission that is not there.
-    let permission = await native.reminderPermission();
-    if (permission === 'prompt') permission = await native.requestReminderPermission();
+    // Never ask from here: this runs on launch, and a system prompt nobody
+    // tapped for is a surprise. The question is asked only from "Turn on
+    // reminders" in Settings (ui/Reminders.tsx). Never schedule into a
+    // permission that is not there.
+    const permission = await native.reminderPermission();
     await native.scheduleReminders(permission === 'granted' ? plan : []);
     return;
   }

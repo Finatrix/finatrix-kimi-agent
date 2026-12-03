@@ -915,6 +915,9 @@ body.fx-has-add-fab .fx-tools .wrap { padding-bottom: calc(18px + var(--ctl-h-lg
 .fx-toast .ti { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 7px; display: flex; align-items: center; justify-content: center; background: rgba(212,175,55,.18); color: #D4AF37; font-weight: 700; font-size: 13px; font-style: normal; }
 .fx-toast.err .ti { background: rgba(255,90,82,.16); color: #FF5A52; }
 .fx-toast.ok .ti { background: rgba(52,210,122,.16); color: #34D27A; }
+/* The wrap ignores taps so a toast never blocks the page; an error's Dismiss takes them back. */
+.fx-toast-x { pointer-events: auto; flex: 0 0 auto; min-width: 44px; min-height: 44px; margin: -12px -12px -12px 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 10px; color: inherit; font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.fx-toast-x:focus-visible { outline: 2px solid #D4AF37; outline-offset: -4px; }
 
 /* ============ ASK FINATRIX AI ============
    The contextual assistant trigger (see ui/AskAiButton.tsx). Lives here rather

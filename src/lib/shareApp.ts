@@ -25,12 +25,41 @@ export function rateUrl(): string | null {
   return isIosApp() ? APP_STORE_REVIEW_URL : PLAY_STORE_URL;
 }
 
+/** The pre-Clipboard-API route, which some WebViews still honour when the API refuses. */
+function copyWithSelection(text: string): boolean {
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('readonly', '');
+  field.style.position = 'fixed';
+  field.style.opacity = '0';
+  field.style.pointerEvents = 'none';
+  document.body.appendChild(field);
+  try {
+    field.select();
+    field.setSelectionRange(0, text.length);
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+  }
+}
+
+/**
+ * Put text on the clipboard. In the iPhone app this goes through the system
+ * pasteboard: WKWebView's Clipboard API refuses once the tap that started a
+ * share has been spent, which is exactly when the share fallback runs.
+ */
 async function copyToClipboard(text: string): Promise<boolean> {
+  if (isIosApp()) {
+    const { copyNativeText } = await import('../native/files');
+    if (await copyNativeText(text)) return true;
+  }
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    return false;
+    return copyWithSelection(text);
   }
 }
 
@@ -47,6 +76,13 @@ export async function shareLink({ title, text, url, dialogTitle }: {
   title: string; text: string; url: string; dialogTitle?: string;
 }): Promise<ShareOutcome> {
   try {
+    if (isIosApp()) {
+      // FinatriX's own presenter (FileExportPlugin.swift): it finds the
+      // screen's top view controller, logs why a sheet could not open, and
+      // always settles, so a failure reaches the person as a message.
+      const { shareNativeText } = await import('../native/files');
+      return (await shareNativeText({ title, text, url })) ? 'shared' : 'cancelled';
+    }
     if (isNativeApp()) {
       const { Share } = await import('@capacitor/share');
       await Share.share({ title, text, url, dialogTitle: dialogTitle ?? title });

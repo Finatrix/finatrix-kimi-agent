@@ -124,8 +124,10 @@
 					<string>Default Configuration</string>
 					<key>UISceneDelegateClassName</key>
 					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-					<key>UISceneStoryboardFile</key>
-					<string>Main</string>
+					<!-- No UISceneStoryboardFile: SceneDelegate builds the window and
+					     its one ViewController in code. With the key, iOS also made an
+					     unused second ViewController from Main.storyboard on every
+					     launch (Capacitor 8.5 upgrade notes). -->
 				</dict>
 			</array>
 		</dict>
