@@ -295,3 +295,38 @@ describe('malformed and hostile files', () => {
     expect(snapshot()).toEqual(before);
   });
 });
+
+describe('the undo copy holds only what the restore touches', () => {
+  it('does not copy a large unrelated key, and undo still restores exact values (including absent)', () => {
+    // A backup of one setting plus goals; the device also holds a huge key the backup lacks.
+    seedA();
+    const text = exportText();
+    const partial = parsed(text);
+    partial.values = { fx_currency: partial.values.fx_currency, fx_goals: partial.values.fx_goals };
+    localStorage.clear();
+    const huge = 'z'.repeat(200_000);
+    localStorage.setItem('fx_trips', huge);
+    localStorage.setItem('fx_currency', 'USD');
+    // fx_goals is absent before the restore.
+    expect(restoreBackup(partial, RESTORE_AT)).toEqual({ ok: true });
+    const rec = JSON.parse(localStorage.getItem(RESTORE_UNDO_KEY) ?? '{}');
+    expect(Object.keys(rec.values).sort()).toEqual(['fx_currency', 'fx_goals']);
+    expect(localStorage.getItem(RESTORE_UNDO_KEY)!.length).toBeLessThan(2000);
+    expect(localStorage.getItem('fx_trips')).toBe(huge);
+    expect(localStorage.getItem('fx_goals')).not.toBeNull();
+
+    expect(undoRestore(UNDO_AT)).toEqual({ ok: true });
+    expect(localStorage.getItem('fx_currency')).toBe('USD');
+    expect(localStorage.getItem('fx_goals')).toBeNull();
+    expect(localStorage.getItem('fx_trips')).toBe(huge);
+  });
+
+  it('keeps the tombstone key in the copy when expenses are restored', () => {
+    seedA();
+    const text = exportText();
+    moveToB();
+    expect(restoreBackup(parsed(text), RESTORE_AT)).toEqual({ ok: true });
+    const rec = JSON.parse(localStorage.getItem(RESTORE_UNDO_KEY) ?? '{}');
+    expect(Object.keys(rec.values)).toContain('fx_expense_tombstones');
+  });
+});

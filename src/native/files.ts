@@ -26,9 +26,17 @@ function safeFilename(filename: string): string {
  * to close before the next one opens. A failure never blocks the queue.
  */
 let queue: Promise<unknown> = Promise.resolve();
+/** A sheet that never reports back must not block every later export for the session. */
+export const QUEUE_RELEASE_MS = 2 * 60 * 1000;
 function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
   const run = queue.then(task, task);
-  queue = run.catch(() => undefined);
+  // The chain (not the caller's own promise) is released after a generous wait:
+  // system sheets are modal, so a second export cannot really start while one is open.
+  queue = new Promise<void>((release) => {
+    const timer = setTimeout(release, QUEUE_RELEASE_MS);
+    const done = () => { clearTimeout(timer); release(); };
+    run.then(done, done);
+  });
   return run;
 }
 

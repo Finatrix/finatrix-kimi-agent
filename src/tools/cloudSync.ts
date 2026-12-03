@@ -362,6 +362,12 @@ export async function pushLocalToCloud(userId: string): Promise<SyncStatus> {
         if (readError) return 'error';
         if (row) {
           if (!reconcile(row)) return 'error';
+          // The merge can pull in another device's rows: check the size again, or
+          // the database refuses the write on every retry.
+          if (!fitsCloudRow(blob)) {
+            console.warn('Cloud backup skipped: saved data is over the cloud size limit.');
+            return 'error';
+          }
           baseline = seenVersion?.userId === userId ? seenVersion.updatedAt : null;
           if (!baseline) return 'error';
         } else {

@@ -340,7 +340,10 @@ export function restoreBackup(backup: ParsedBackup, now = new Date()): Result {
   if (keys.includes(EXPENSES_KEY)) target[TOMBSTONE_KEY] = backup.values[TOMBSTONE_KEY] ?? null;
 
   const before: Record<string, string | null> = {};
-  for (const k of SYNC_KEYS) before[k] = store.raw(k);
+  // Only what the restore can write or remove (the tombstones ride with expenses), so a
+  // big unrelated key is not copied and cannot make a small restore run out of space.
+  const touched = keys.includes(EXPENSES_KEY) ? [...keys, TOMBSTONE_KEY] : keys;
+  for (const k of touched) before[k] = store.raw(k);
   const undo: UndoRecord = { v: 1, at: now.toISOString(), keys, values: before };
   if (!store.set(RESTORE_UNDO_KEY, JSON.stringify(undo))) {
     store.remove(RESTORE_UNDO_KEY);
@@ -349,7 +352,7 @@ export function restoreBackup(backup: ParsedBackup, now = new Date()): Result {
 
   if (!write(plan(target, keys, now))) {
     // Put back exactly what was there, and drop the copy we no longer need.
-    write(SYNC_KEYS.map((k) => [k, before[k]] as [string, string | null]).filter(([k, v]) => store.raw(k) !== v));
+    write(touched.map((k) => [k, before[k]] as [string, string | null]).filter(([k, v]) => store.raw(k) !== v));
     store.remove(RESTORE_UNDO_KEY);
     return { ok: false, error: RESTORE_ERRORS.noSpace };
   }
