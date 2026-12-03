@@ -272,6 +272,33 @@ describe('/reset-password', () => {
     expect(screen.queryByRole('heading', { name: 'Password updated' })).not.toBeInTheDocument();
   });
 
+  it('asks for the current password when not arriving from a reset link (m84)', async () => {
+    setAuth({ user: { id: 'u1', email: 'a@test.invalid', app_metadata: { providers: ['email'] } } });
+    h.updatePassword.mockResolvedValue({ error: null });
+    renderAt('/reset-password', <ResetPassword />);
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'old-password' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'hunter2000' } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'hunter2000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save new password' }));
+    await waitFor(() => expect(h.updatePassword).toHaveBeenCalledWith('hunter2000', { currentPassword: 'old-password', captchaToken: undefined }));
+  });
+
+  it('does not ask a reset-link visitor for the password they forgot', () => {
+    setAuth(recovering);
+    renderAt('/reset-password', <ResetPassword />);
+    expect(screen.queryByLabelText('Current password')).toBeNull();
+  });
+
+  it('offers a Google or Apple account an emailed link instead of a password form', async () => {
+    setAuth({ user: { id: 'u1', email: 'a@test.invalid', app_metadata: { providers: ['apple'] } } });
+    h.resetPassword.mockResolvedValue({ error: null });
+    renderAt('/reset-password', <ResetPassword />);
+    expect(screen.queryByLabelText('New password')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Email me a link' }));
+    await waitFor(() => expect(h.resetPassword).toHaveBeenCalledWith('a@test.invalid', undefined));
+    expect(await screen.findByText(/link to choose a password/)).toBeInTheDocument();
+  });
+
   /**
    * The expired-link case, which is the common one: recovery links are
    * single-use and time-limited, so by the time someone gets around to clicking

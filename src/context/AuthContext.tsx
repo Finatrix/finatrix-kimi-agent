@@ -17,6 +17,7 @@ import { safeInternalPath } from '../lib/safePath';
 import type { OAuthProvider } from '../lib/authProviders';
 import { beginNativePkce, exchangeNativeCode, readNativeAuthCode, stripAuthCodeFromUrl } from '../lib/nativeOAuth';
 import { clearAppLockOnSignOut } from '../native/appLock/setting';
+import { signsInWithPassword } from '../lib/passwordSignIn';
 // Type-only: the dialog and the sign-out flow load when a sign-out needs them.
 import type { UnsyncedChoice } from '../components/UnsyncedSignOutDialog';
 
@@ -247,8 +248,16 @@ interface AuthContextValue {
   signOut: (options?: { discardUnsynced?: boolean }) => Promise<boolean>;
   resendVerification: (email: string, captchaToken?: string) => Promise<{ error: string | null }>;
   resetPassword: (email: string, captchaToken?: string) => Promise<{ error: string | null }>;
-  /** Set a new password for the signed-in (or recovering) user. */
-  updatePassword: (password: string) => Promise<{ error: string | null }>;
+  /**
+   * Set a new password. Arriving from a reset link (`recovery`) proves control
+   * of the mailbox, so no current password is needed. Otherwise the current
+   * password is checked first, so an unlocked device left signed in is not
+   * enough to take the account over.
+   */
+  updatePassword: (
+    password: string,
+    options?: { currentPassword?: string; captchaToken?: string }
+  ) => Promise<{ error: string | null }>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -773,8 +782,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const updatePassword: AuthContextValue['updatePassword'] = async (password) => {
+  const updatePassword: AuthContextValue['updatePassword'] = async (password, options = {}) => {
     if (!isSupabaseConfigured) return { error: 'Backend not configured yet.' };
+    if (!recovery) {
+      // Not arriving from a reset link: prove it is the account holder first.
+      if (!user?.email) return { error: 'Sign in again, then change your password.' };
+      if (!signsInWithPassword(user)) {
+        return { error: 'Your account signs in with Google or Apple, so it has no password to change. Use the emailed link to add one.' };
+      }
+      if (!options.currentPassword) return { error: 'Enter your current password.' };
+      try {
+        const supabase = await ensureClient();
+        const { error } = await supabase.auth.signInWithPassword({
+          email: user.email,
+          password: options.currentPassword,
+          options: { captchaToken: options.captchaToken },
+        });
+        if (error) {
+          const wrong = error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message ?? '');
+          return { error: wrong ? 'Your current password isn’t right.' : authErrorMessage(error, 'Could not check your current password. Please try again.') };
+        }
+      } catch {
+        return { error: 'Could not check your current password. Check your connection and try again.' };
+      }
+    }
     try {
       const supabase = await ensureClient();
       const { error } = await supabase.auth.updateUser({ password });
