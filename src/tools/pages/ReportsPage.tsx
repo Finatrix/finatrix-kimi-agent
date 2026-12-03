@@ -34,27 +34,26 @@ export default function ReportsPage() {
   const anyAvailable = availableCount > 0;
   const selectedCount = reports.filter((r) => r.available && selected.includes(r.id)).length;
 
-  const doExport = (id: ReportId, format: ExportFormat, title: string) => async () => {
-    try {
-      const ok = await exportReviewedReports(readReportReview(selMonth), [id], format);
-      if (ok) notify(`${title} exported (${format.toUpperCase()})`, 'ok');
-      return ok > 0;
-    } catch {
-      notify(`Couldn't generate ${title.toLowerCase()}. Please try again.`, 'error');
-      return false;
-    }
+  /*
+   * Every outcome says what happened: saved, closed without saving, or failed
+   * (with the reason the phone gave). A sheet that opens and is dismissed is
+   * not an error, but it is still worth a word, because nothing was saved.
+   */
+  const reportExport = (ids: ReportId[], format: ExportFormat, title?: string) => async () => {
+    const kind = format.toUpperCase();
+    const { saved, attempted, error } = await exportReviewedReports(readReportReview(selMonth), ids, format);
+    const reason = error?.message || 'Please try again.';
+    const what = title ?? (attempted === 1 ? 'The report' : 'The reports');
+    if (attempted === 0) notify(`Nothing is ready to export for ${monthLabel(selMonth)}.`, 'info');
+    else if (saved === attempted) notify(title ? `${title} exported (${kind})` : `Exported ${saved} report${saved === 1 ? '' : 's'} (${kind})`, 'ok');
+    else if (error && saved === 0) notify(`${what} could not be exported. ${reason}`, 'error');
+    else if (error) notify(`Exported ${saved} of ${attempted} reports (${kind}). The rest could not be exported. ${reason}`, 'error');
+    else if (saved === 0) notify('Export closed. Nothing was saved.', 'info');
+    else notify(`Exported ${saved} of ${attempted} reports (${kind}). The rest were not saved.`, 'info');
+    return saved > 0;
   };
-
-  const doExportAll = (format: ExportFormat) => async () => {
-    try {
-      const n = await exportReviewedReports(readReportReview(selMonth), selected, format);
-      if (n > 0) notify(`Exported ${n} report${n === 1 ? '' : 's'} (${format.toUpperCase()})`, 'ok');
-      return n > 0;
-    } catch {
-      notify("Couldn't export reports. Please try again.", 'error');
-      return false;
-    }
-  };
+  const doExport = (id: ReportId, format: ExportFormat, title: string) => reportExport([id], format, title);
+  const doExportAll = (format: ExportFormat) => reportExport(selected, format);
 
   return (
     <div className="fx-page">

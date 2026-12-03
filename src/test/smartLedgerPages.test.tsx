@@ -146,6 +146,26 @@ describe('Reports smart preparation integration', () => {
     await waitFor(() => expect(screen.getByText('Exported 1 report (CSV)')).toBeInTheDocument());
   });
 
+  it('says what happened on every export outcome: failure with its reason, a closed sheet, a partial run', async () => {
+    seedBudget(); seedExpenses();
+    vi.spyOn(exporters, 'exportBudgetCsv').mockImplementation(() => Promise.reject(new Error('The save sheet could not open. Please try again.')));
+    const expenses = vi.spyOn(exporters, 'exportExpenseCsv').mockImplementation(() => Promise.resolve(false));
+    renderTool(<ReportsPage />);
+    const exportAll = () => {
+      fireEvent.click(screen.getByRole('button', { name: /Export selected \(2\)/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Download CSV' }));
+    };
+    exportAll();
+    expect(await screen.findByRole('alert')).toHaveTextContent('The reports could not be exported. The save sheet could not open. Please try again.');
+    expenses.mockImplementation(() => Promise.resolve(true));
+    exportAll();
+    await waitFor(() => expect(screen.getByText(/Exported 1 of 2 reports \(CSV\)\. The rest could not be exported\./)).toBeInTheDocument());
+    vi.spyOn(exporters, 'exportBudgetCsv').mockImplementation(() => Promise.resolve(false));
+    expenses.mockImplementation(() => Promise.resolve(false));
+    exportAll();
+    await waitFor(() => expect(screen.getByText('Export closed. Nothing was saved.')).toBeInTheDocument());
+  });
+
   it('blocks a corrupt transaction report and names the source to repair', () => {
     seedBudget();
     localStorage.setItem('fx_expenses', JSON.stringify([{ id: 'bad', category: 'rent', amount: 100, date: `${month}-99` }]));
