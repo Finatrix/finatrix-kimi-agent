@@ -17,6 +17,15 @@ import { safeInternalPath } from '../lib/safePath';
 import type { OAuthProvider } from '../lib/authProviders';
 import { beginNativePkce, exchangeNativeCode, readNativeAuthCode, stripAuthCodeFromUrl } from '../lib/nativeOAuth';
 import { clearAppLockOnSignOut } from '../native/appLock/setting';
+// Type-only: the dialog and the sign-out flow load when a sign-out needs them.
+import type { UnsyncedChoice } from '../components/UnsyncedSignOutDialog';
+
+type SignOutFlow = typeof import('../tools/signOutFlow');
+type UnsyncedDialog = typeof import('../components/UnsyncedSignOutDialog')['default'];
+
+/** Asked when the dialog itself cannot load (offline, its file not cached). */
+const UNSYNCED_FALLBACK =
+  'Some changes on this device are not backed up to your account yet. Signing out erases them. Sign out anyway?';
 
 /**
  * `@supabase/supabase-js` is 54 KB gzipped — 38% of the landing page's entire
@@ -225,7 +234,17 @@ interface AuthContextValue {
     provider: OAuthProvider,
     next?: string
   ) => Promise<{ error: string | null; closed?: boolean }>;
-  signOut: () => Promise<void>;
+  /**
+   * The one way to sign out (see tools/signOutFlow.ts). Saves pending changes
+   * while still signed in; if some could not be saved, asks whether to back up
+   * again, erase them or stay signed in. Then ends the session and clears the
+   * account from this device: finance data, widget, watch and reminders.
+   * Resolves false when the person chose to stay signed in.
+   *
+   * `discardUnsynced` skips the backup and the question, for a deleted account:
+   * there is nothing left to save to.
+   */
+  signOut: (options?: { discardUnsynced?: boolean }) => Promise<boolean>;
   resendVerification: (email: string, captchaToken?: string) => Promise<{ error: string | null }>;
   resetPassword: (email: string, captchaToken?: string) => Promise<{ error: string | null }>;
   /** Set a new password for the signed-in (or recovering) user. */
@@ -364,6 +383,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const nativeAuthCode = useRef(readNativeAuthCode(window.location.search, isNativeApp()));
   const signupReported = useRef(false);
   const appleTokenHandled = useRef(false);
+  /** A sign-out in progress: a second tap joins it rather than starting another. */
+  const signingOut = useRef<Promise<boolean> | null>(null);
+  const [unsyncedPrompt, setUnsyncedPrompt] = useState<{
+    Dialog: UnsyncedDialog;
+    busy: boolean;
+    retryFailed: boolean;
+    refused: boolean;
+    choose: (choice: UnsyncedChoice) => void;
+  } | null>(null);
 
   /**
    * Load the client and make sure we are listening to it — one operation,
@@ -622,14 +650,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signOut = async () => {
+  /**
+   * Changes could not be backed up: ask. "Back up and sign out" tries again and
+   * asks again if it still fails. Resolves true to sign out (erasing them).
+   */
+  const confirmUnsynced = async (uid: string, flow: SignOutFlow): Promise<boolean> => {
+    let Dialog: UnsyncedDialog;
     try {
-      if (isSupabaseConfigured) {
-        const supabase = await ensureClient();
-        await supabase.auth.signOut();
-      }
+      Dialog = (await import('../components/UnsyncedSignOutDialog')).default;
     } catch {
-      /* Clear local state regardless of network/server outcome. */
+      return window.confirm(UNSYNCED_FALLBACK);
+    }
+    let retryFailed = false;
+    try {
+      for (;;) {
+        const refused = flow.hasRefusedGroupChanges(uid);
+        const choice = await new Promise<UnsyncedChoice>((choose) => {
+          setUnsyncedPrompt({ Dialog, busy: false, retryFailed, refused, choose });
+        });
+        if (choice !== 'backup') return choice === 'erase';
+        setUnsyncedPrompt((prompt) => prompt && { ...prompt, busy: true });
+        if (await flow.backUpBeforeSignOut(uid)) return true;
+        retryFailed = true;
+      }
+    } finally {
+      setUnsyncedPrompt(null);
+    }
+  };
+
+  const runSignOut = async ({ discardUnsynced = false } = {}): Promise<boolean> => {
+    const uid = user?.id;
+    let flow: SignOutFlow | null = null;
+    try {
+      flow = await import('../tools/signOutFlow');
+    } catch {
+      /* Its file could not load. The session still ends; the tools shell keeps
+         anything unsaved and clears the rest the next time it opens. */
+    }
+    // Save while the session can still save. Sending the last edit after
+    // signing out lost it: the server no longer accepted it.
+    if (flow && uid && isSupabaseConfigured && !discardUnsynced) {
+      const saved = await flow.backUpBeforeSignOut(uid);
+      if (!saved && !(await confirmUnsynced(uid, flow))) return false;
+    }
+    // The tools shell sees the session end; this flow, not the shell, decides
+    // what happens to this device's copy.
+    flow?.markSignOutInProgress(true);
+    try {
+      try {
+        if (isSupabaseConfigured) {
+          const supabase = await ensureClient();
+          const { error } = await supabase.auth.signOut();
+          // Offline, the server call fails and the client keeps the session,
+          // which would sign the person straight back in on the next launch.
+          if (error) await supabase.auth.signOut({ scope: 'local' });
+        }
+      } catch {
+        /* Clear local state regardless of network/server outcome. */
+      }
+      // Only once the session has ended, so nothing cleared can be uploaded.
+      if (flow) await flow.clearAccountFromDevice();
+    } finally {
+      flow?.markSignOutInProgress(false);
     }
     // An explicit sign-out ends the app lock with the account. Only this path
     // does: ACCOUNT_LOCAL_KEYS is cleared by an account switch and by losing a
@@ -644,6 +726,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRecovery(false);
     setUser(null);
     setSession(null);
+    return true;
+  };
+
+  const signOut: AuthContextValue['signOut'] = (options) => {
+    signingOut.current ??= runSignOut(options).finally(() => { signingOut.current = null; });
+    return signingOut.current;
   };
 
   const resendVerification: AuthContextValue['resendVerification'] = async (email, captchaToken) => {
@@ -722,6 +810,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {unsyncedPrompt && (
+        <unsyncedPrompt.Dialog
+          busy={unsyncedPrompt.busy}
+          retryFailed={unsyncedPrompt.retryFailed}
+          refused={unsyncedPrompt.refused}
+          onChoose={unsyncedPrompt.choose}
+        />
+      )}
     </AuthContext.Provider>
   );
 }
