@@ -32,7 +32,7 @@ test('an inherited property name cannot be rendered as a tool', async ({ page })
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/tools/__proto__', { waitUntil: 'networkidle' });
-  await expect(page).toHaveURL(/\/tools\/dashboard$/);
+  await expect(page.getByText('Error 404')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(errors).toEqual([]);
 });

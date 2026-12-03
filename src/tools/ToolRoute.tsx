@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
-import { Navigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
+import NotFound from '../pages/NotFound';
 import { useOptionalMarket } from './MarketContext';
 import { useOptionalCurrency } from './CurrencyContext';
 import { store } from './lib/storage';
@@ -62,8 +63,9 @@ export default function ToolRoute() {
     }
   }, [id, Page]);
 
-  // Unknown tool → send back to the tools index (which picks a valid tool).
-  if (!Page) return <Navigate to="/tools" replace />;
+  // Unknown or retired tool id: say so, as the edge already does with a 404,
+  // rather than silently opening some other tool.
+  if (!Page) return <NotFound />;
 
   // Only the seven indexable calculators get the educational footer. `/tools/
   // reports`, `/tools/calendar`, `/tools/settings` and `/tools/reference` are

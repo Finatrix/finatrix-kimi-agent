@@ -13,7 +13,9 @@ describe('invalid tool routes', () => {
           <Route path="/tools" element={<h1>Choose a tool</h1>} />
         </Routes>
       </MemoryRouter>);
-      expect(await screen.findByRole('heading', { name: 'Choose a tool' })).toBeInTheDocument();
+      // An unknown id is a 404 (as the edge serves it), never a silent redirect.
+      expect(await screen.findByText(/Error 404/)).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Choose a tool' })).not.toBeInTheDocument();
     });
   }
 });
