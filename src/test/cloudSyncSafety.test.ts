@@ -5,8 +5,15 @@ vi.mock('../lib/supabase', () => ({
   isSupabaseConfigured: true,
   supabase: {
     from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: h.read }) }),
-      upsert: (payload: unknown) => ({ select: () => ({ maybeSingle: () => h.upsert(payload) }) }),
+      // A real row always carries its version (`updated_at` is NOT NULL).
+      select: () => ({ eq: () => ({ maybeSingle: async () => {
+        const res = await h.read();
+        return res?.data && !('updated_at' in res.data) ? { ...res, data: { ...res.data, updated_at: 'v1' } } : res;
+      } }) }),
+      // The compare-and-set write lands in the same spy as the first insert.
+      update: (payload: unknown) => ({ eq: () => ({ eq: () => ({ select: () => ({ maybeSingle: () => h.upsert(payload) }) }) }) }),
+      // The first save for an account creates its row (cloudSync never upserts).
+      insert: (payload: unknown) => ({ select: () => ({ maybeSingle: () => h.upsert(payload) }) }),
     }),
   },
 }));
@@ -18,7 +25,7 @@ beforeEach(() => {
   localStorage.clear();
   h.read.mockReset().mockResolvedValue({ data: null, error: null });
   resetSyncVersion();
-  h.upsert.mockReset().mockResolvedValue({ error: null });
+  h.upsert.mockReset().mockResolvedValue({ data: { updated_at: 'v2' }, error: null });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -77,6 +84,7 @@ describe('cloud storage account and failure boundaries', () => {
   });
 
   it('reports a rejected save as a sync error', async () => {
+    store.set('fx_currency', 'AUD');
     h.upsert.mockRejectedValue(new Error('Network unavailable'));
     expect(await pushLocalToCloud('user')).toBe('error');
   });
@@ -133,6 +141,7 @@ describe('cloud storage account and failure boundaries', () => {
   });
 
   it('does not resurrect or upload data when a device refuses a deletion', async () => {
+    store.set('fx_currency', 'AUD');
     store.set('fx_expenses', '["private"]');
     const blocked = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
       throw new DOMException('Storage denied', 'SecurityError');
