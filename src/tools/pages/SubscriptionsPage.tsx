@@ -6,6 +6,7 @@ import { useCurrency } from '../CurrencyContext';
 import { useOptionalToast } from '../ui/Toast';
 import { ymdLocal, ymLocal } from '../../lib/date';
 import { loadExpenses } from '../lib/expense';
+import { validRecordDate } from '../lib/recordReview';
 import {
   addTrial, computeRadar, loadRadarPrefs, logSubscriptionPayment, radarCatMeta, removeTrial, saveRadarPrefs,
   toggleMuted, type RadarPrefs, type SubscriptionRow,
@@ -35,6 +36,8 @@ export default function SubscriptionsPage() {
   const [revision, setRevision] = useState(0);
   const [trialName, setTrialName] = useState('');
   const [trialEnd, setTrialEnd] = useState('');
+  /** Which trial box is wrong, and why. Shown under the form, not as a pop-up. */
+  const [trialError, setTrialError] = useState<{ field: 'name' | 'end' | 'form'; msg: string } | null>(null);
 
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
@@ -70,15 +73,29 @@ export default function SubscriptionsPage() {
     }
   };
 
+  /**
+   * Every reason a trial can be refused gets its own sentence. They all used to
+   * say "Add a name and the last day of the trial", so a past end date was
+   * reported as a missing name that was plainly there (m74).
+   */
   const submitTrial = (event: React.FormEvent) => {
     event.preventDefault();
-    if (update(addTrial(loadRadarPrefs(), trialName, trialEnd))) {
-      setTrialName('');
-      setTrialEnd('');
-    } else {
-      notify('Add a name and the last day of the trial.', 'error');
+    if (!trialName.trim()) { setTrialError({ field: 'name', msg: 'Add the name of the service.' }); return; }
+    if (!validRecordDate(trialEnd)) { setTrialError({ field: 'end', msg: 'Choose the last day of the trial.' }); return; }
+    if (trialEnd < today) {
+      setTrialError({ field: 'end', msg: 'That day has already passed. Choose today or a later day for the trial’s last day.' });
+      return;
     }
+    const next = addTrial(loadRadarPrefs(), trialName, trialEnd);
+    if (!next) { setTrialError({ field: 'form', msg: 'You are tracking as many trials as FinatriX can hold. Remove one to add another.' }); return; }
+    update(next);
+    setTrialError(null);
+    setTrialName('');
+    setTrialEnd('');
   };
+  const trialErrFor = (field: 'name' | 'end') => (trialError?.field === field
+    ? { 'aria-invalid': true as const, 'aria-describedby': 'sub-trial-err' }
+    : {});
 
   const { subscriptions, trials } = radar;
   const dueToLog = subscriptions.filter((s) => s.dueToLog);
@@ -165,18 +182,24 @@ export default function SubscriptionsPage() {
       <section className="card" style={{ marginBottom: 14 }} aria-labelledby="sub-trial-h">
         <h2 id="sub-trial-h" style={{ fontSize: 14, fontWeight: 700, margin: '0 0 4px' }}>Free trials</h2>
         <p className="note" style={{ marginTop: 0 }}>Type in a trial and its last day. You get a reminder three days before it ends.</p>
-        <form onSubmit={submitTrial} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+        {/* noValidate: the page's own messages explain a refusal; the browser's
+            bubble for `min` said something different on every platform. */}
+        <form onSubmit={submitTrial} noValidate style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
           <div style={{ flex: '1 1 160px' }}>
             <label className="fl" htmlFor="sub-trial-name">Service</label>
-            <input id="sub-trial-name" className="fi" type="text" maxLength={60} value={trialName}
-              onChange={(e) => setTrialName(e.target.value)} placeholder="e.g. Spotify" autoComplete="off" />
+            <input id="sub-trial-name" className="fi" type="text" maxLength={60} value={trialName} {...trialErrFor('name')}
+              onChange={(e) => { setTrialName(e.target.value); setTrialError(null); }} placeholder="e.g. Spotify" autoComplete="off" />
           </div>
           <div style={{ flex: '0 1 170px' }}>
             <label className="fl" htmlFor="sub-trial-end">Trial ends on</label>
-            <input id="sub-trial-end" className="fi" type="date" min={today} value={trialEnd} onChange={(e) => setTrialEnd(e.target.value)} />
+            <input id="sub-trial-end" className="fi" type="date" min={today} value={trialEnd} {...trialErrFor('end')}
+              onChange={(e) => { setTrialEnd(e.target.value); setTrialError(null); }} />
           </div>
           <button type="submit" className="btn btn-sm" disabled={!trialName.trim() || !trialEnd}>Add trial</button>
         </form>
+        {trialError && (
+          <p id="sub-trial-err" role="alert" style={{ color: 'var(--red)', fontSize: 12.5, margin: '0 0 8px' }}>{trialError.msg}</p>
+        )}
         {trials.length > 0 && (
           <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {trials.map((t) => (

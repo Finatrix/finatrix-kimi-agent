@@ -32,7 +32,7 @@
  */
 import type { IconName } from '../ui/Icon';
 import { ymLocal } from '../../lib/date';
-import { isSpendingCategory, type ExpenseItem } from './expense';
+import { isSpendingCategory, migrateCategory, type ExpenseItem } from './expense';
 import { detectRecurring, type CatMeta } from './expenseAnalytics';
 
 export interface UpcomingBill {
@@ -93,10 +93,16 @@ export function computeCommitments(
   const daysLeft = Math.max(1, daysInMonth - today + 1);
 
   const monthItems = items.filter((e) => (e.date || '').slice(0, 7) === month);
+  // Resolved exactly as `detectRecurring` resolves the pattern's category. A
+  // payment saved under a pre-V4.1 key ("bills", "subs") never matched the
+  // pattern's current key, so a bill already paid this month still counted as
+  // due and free-to-spend read too low (m47).
+  const validKeys = new Set(catMeta.keys());
+  const catOf = (e: ExpenseItem) => migrateCategory(e.category, validKeys);
   const loggedThisMonth = new Set(
-    monthItems.map((e) => `${e.category}|${(e.merchant || '').trim().toLowerCase()}`),
+    monthItems.map((e) => `${catOf(e)}|${(e.merchant || '').trim().toLowerCase()}`),
   );
-  const loggedCategories = new Set(monthItems.map((e) => e.category));
+  const loggedCategories = new Set(monthItems.map(catOf));
 
   const bills: UpcomingBill[] = [];
   // Every pattern `detectRecurring` produces is monthly (see RecurringPattern),

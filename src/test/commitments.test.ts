@@ -50,6 +50,25 @@ describe('computeCommitments', () => {
     expect(out.free).toBe(40000);
   });
 
+  it('counts a payment saved under a legacy category key as paid (m47)', () => {
+    // Data saved before V4.1 carries the old keys ("bills" for Utilities). The
+    // pattern is resolved to the current key, so the paid check must be too.
+    // Paid today: the bill's usual day has not passed, so only the paid check
+    // keeps it out of "still to come".
+    const cats = new Map(CATS);
+    cats.set('utilities', { k: 'utilities', l: 'Utilities / Bills', ic: 'bills', section: 'needs' });
+    const items = [
+      ...monthlyBill('utilities', 3000, 10, 'Power Co'),
+      tx({ date: '2026-08-10', amount: 3000, category: 'bills', merchant: 'Power Co' }),
+    ];
+    const out = computeCommitments(items, cats, MONTH, NOW, 40000);
+    expect(out.bills).toEqual([]);
+    expect(out.free).toBe(40000);
+    // A category-only pattern is satisfied the same way.
+    const plain = [...monthlyBill('utilities', 3000, 10), tx({ date: '2026-08-10', amount: 3000, category: 'bills' })];
+    expect(computeCommitments(plain, cats, MONTH, NOW, 40000).bills).toEqual([]);
+  });
+
   it('does not guess about a bill whose day has already passed unlogged', () => {
     const out = computeCommitments(monthlyBill('rent', 24000, 3), CATS, MONTH, NOW, 40000);
     expect(out.bills).toEqual([]);
