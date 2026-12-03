@@ -90,6 +90,18 @@ describe('chart accessibility', () => {
    * at the point the mistake is actually made: writing a new chart without a
    * text alternative.
    */
+  /**
+   * Canvases that are decoration only, by file, each with the reason it needs
+   * no name. Hidden from assistive technology on purpose, and only here: a
+   * chart can never be added to this list, because hiding its data is the
+   * very mistake this guard exists to catch.
+   *  - VoiceStage: the voice screen's ribbons only show loudness. Its state
+   *    ("Listening", "Thinking", "Answering") is already announced by the
+   *    screen's role="status" chip, so a named image would add a redundant
+   *    swipe stop for VoiceOver and TalkBack, with a label that goes stale.
+   */
+  const DECORATIVE = [join('tools', 'ui', 'VoiceStage.tsx')];
+
   it('no chart ships a bare canvas anywhere in the source', () => {
     const offenders: string[] = [];
 
@@ -110,7 +122,8 @@ describe('chart accessibility', () => {
           .join('\n');
 
         for (const tag of code.match(/<canvas\b[^>]*>/g) ?? []) {
-          if (!tag.includes('role="img"') || !tag.includes('aria-label')) {
+          const decorative = DECORATIVE.some((f) => full.endsWith(f)) && tag.includes('aria-hidden="true"');
+          if (!decorative && (!tag.includes('role="img"') || !tag.includes('aria-label'))) {
             offenders.push(`${full}: ${tag.trim()}`);
           }
         }
