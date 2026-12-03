@@ -17,7 +17,7 @@ import type {
 import { CareersError, mapSupabaseError } from '../utils/errors';
 import { sha256OfText } from '../utils/hash';
 import { sanitizeField, sanitizeText } from '../utils/sanitize';
-import { safeHttpUrl } from '../../lib/sanitize';
+import { externalHref } from '../utils/externalLink';
 
 export interface SearchOutcome {
   jobs: NormalizedJob[];
@@ -107,27 +107,51 @@ export async function searchProviders(params: JobSearchParams, terms: string[] =
   return out;
 }
 
-/** Content fingerprint of a job posting (dedupe + analysis cache key). */
-export function jobContentSha(job: Pick<NormalizedJob, 'company' | 'title' | 'description'>): Promise<string> {
-  return sha256OfText(`${job.company}\n${job.title}\n${job.description}`.toLowerCase());
+/**
+ * Content fingerprint of a job posting (dedupe + analysis cache key). The location is part of
+ * it: the same role advertised in two cities is two postings, and saving one must not open
+ * the other. Without a location it is the original company + title + description hash, so
+ * rows saved before the location was added keep their key.
+ */
+export function jobContentSha(
+  job: Pick<NormalizedJob, 'company' | 'title' | 'description'> & { location?: string | null }
+): Promise<string> {
+  const where = (job.location ?? '').trim().toLowerCase();
+  return sha256OfText(`${job.company}\n${job.title}\n${job.description}${where ? `\n@${where}` : ''}`.toLowerCase());
 }
 
-/** Persist a search result the user wants to keep (idempotent by sha). */
-export async function saveJob(userId: string, job: NormalizedJob): Promise<JobRow> {
+/** A job the person chose to keep. Idempotent by fingerprint. */
+export function saveJob(userId: string, job: NormalizedJob): Promise<JobRow> {
+  return persistJob(userId, job, true);
+}
+
+/**
+ * Store a job so an analysis or an application can attach to a row, WITHOUT saving it.
+ * Opening a job used to save it, which filled the saved list (and its cap) with everything
+ * the person had merely looked at.
+ */
+export function openJob(userId: string, job: NormalizedJob): Promise<JobRow> {
+  return persistJob(userId, job, false);
+}
+
+async function persistJob(userId: string, job: NormalizedJob, save: boolean): Promise<JobRow> {
   const sha256 = await jobContentSha(job);
-  const { data: existing, error: findErr } = await supabase
+  const legacySha = await jobContentSha({ ...job, location: '' });
+  const { data: found, error: findErr } = await supabase
     .from('jobs')
     .select('*')
     .eq('user_id', userId)
-    .eq('sha256', sha256)
-    .limit(1)
-    .maybeSingle();
+    .in('sha256', sha256 === legacySha ? [sha256] : [sha256, legacySha])
+    .limit(5);
   if (findErr) throw mapSupabaseError(findErr, 'Saving the job');
+  // A row stored under the old (location-free) fingerprint is this job only if it is in the same place.
+  const here = (job.location ?? '').trim().toLowerCase();
+  const existing = ((found ?? []) as JobRow[]).find(
+    (r) => r.sha256 === sha256 || (r.location ?? '').trim().toLowerCase() === here
+  );
   if (existing) {
-    if (!(existing as JobRow).is_saved) {
-      return updateJob(userId, (existing as JobRow).id, { is_saved: true });
-    }
-    return existing as JobRow;
+    if (save && !existing.is_saved) return updateJob(userId, existing.id, { is_saved: true });
+    return existing;
   }
   const { data, error } = await supabase
     .from('jobs')
@@ -146,10 +170,10 @@ export async function saveJob(userId: string, job: NormalizedJob): Promise<JobRo
       country: sanitizeField(job.country, 8),
       work_mode: sanitizeField(job.work_mode, 20),
       employment_type: sanitizeField(job.employment_type, 60),
-      apply_url: safeHttpUrl(job.apply_url).slice(0, 600),
+      apply_url: externalHref(job.apply_url).slice(0, 600),
       posted_at: job.posted_at,
       closes_at: job.closes_at,
-      is_saved: true,
+      is_saved: save,
       sha256,
       raw: { via: job.via },
     })
@@ -159,16 +183,25 @@ export async function saveJob(userId: string, job: NormalizedJob): Promise<JobRo
   return data as JobRow;
 }
 
+/** Every job the person saved, newest first. Read in pages, so no cap can push a saved job out. */
 export async function listSavedJobs(userId: string): Promise<JobRow[]> {
-  const { data, error } = await supabase
-    .from('jobs')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('is_saved', true)
-    .order('created_at', { ascending: false })
-    .limit(200);
-  if (error) throw mapSupabaseError(error, 'Loading saved jobs');
-  return (data ?? []) as JobRow[];
+  const PAGE = 500;
+  const MAX_PAGES = 40;
+  const out: JobRow[] = [];
+  for (let i = 0; i < MAX_PAGES; i++) {
+    const { data, error } = await supabase
+      .from('jobs')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('is_saved', true)
+      .order('created_at', { ascending: false })
+      .range(i * PAGE, i * PAGE + PAGE - 1);
+    if (error) throw mapSupabaseError(error, 'Loading saved jobs');
+    const rows = (data ?? []) as JobRow[];
+    out.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return out;
 }
 
 export async function updateJob(userId: string, jobId: string, patch: Partial<JobRow>): Promise<JobRow> {

@@ -33,6 +33,7 @@ import {
   jobContentSha,
   listSavedJobs,
   saveJob,
+  openJob,
   saveJobDescription,
   searchProviders,
 } from '../services/jobsService';
@@ -40,6 +41,7 @@ import { matchResumeToJob } from '../services/matchService';
 import { withRegistryJobs } from '../services/registryJobs';
 import { saveTailoredVersion, setSectionAccepted } from '../services/resumeTailoring';
 import type { ResumeTailoredVersionRow } from '../types/phase3';
+import { isRepeatPage, jobListKey } from '../search/paging';
 import { runSearchPipeline, type ScoredJob, type SearchReport } from '../search/pipeline';
 import { enrichScoredJobs } from '../search/enrich';
 import { intelBoost, type RankPreferences } from '../search/rerank';
@@ -61,7 +63,7 @@ import {
 } from '../types/jobs';
 import { toCareersError, withRetry, type CareersError } from '../utils/errors';
 import { capitalise, formatDate, scoreColor } from '../utils/format';
-import { safeHttpUrl } from '../../lib/sanitize';
+import { externalHref } from '../utils/externalLink';
 
 // ─────────────────────────── resume version picker ───────────────────────────
 
@@ -249,9 +251,9 @@ function JobWorkbench({
             </span>
           )}
           {target.jobRow?.location && <span>{target.jobRow.location}</span>}
-          {safeHttpUrl(target.jobRow?.apply_url ?? target.normalized?.apply_url) && (
+          {externalHref(target.jobRow?.apply_url ?? target.normalized?.apply_url) && (
             <a
-              href={safeHttpUrl(target.jobRow?.apply_url ?? target.normalized?.apply_url)}
+              href={externalHref(target.jobRow?.apply_url ?? target.normalized?.apply_url)}
               target="_blank" rel="noopener noreferrer"
               style={{ color: 'var(--gold)' }}
             >
@@ -443,6 +445,8 @@ export default function JobsPage({ view: areaView }: { view?: View } = {}) {
   const [threshold, setThreshold] = useState(DEFAULT_MATCH_THRESHOLD);
   const [saved, setSaved] = useState<JobRow[]>([]);
   const [matches, setMatches] = useState<Map<string, { report: MatchReport; intel: JobIntelResult }>>(new Map());
+  // The last page the server has for this search, once we have walked into the end of it.
+  const [lastPage, setLastPage] = useState<number | null>(null);
   const [resultKeys, setResultKeys] = useState<Map<ScoredJob, string>>(new Map());
   // Phase 4.1 — Company Intelligence enrichment (never mutates the job source).
   const [boostMap, setBoostMap] = useState<Map<ScoredJob, { boost: number; why: string[] }>>(new Map());
@@ -573,10 +577,14 @@ export default function JobsPage({ view: areaView }: { view?: View } = {}) {
       // with an empty one, and the only way back was to search again. An empty
       // page beyond the first is the end of the list, not a new result set:
       // keep what is on screen and say so.
-      if (page > 0 && out.jobs.length === 0) {
+      // The server can also answer past its last page by repeating the last one: that is the
+      // end too, and the "Next page" button goes away instead of looping the same jobs.
+      if (page > 0 && (out.jobs.length === 0 || isRepeatPage(report?.jobs ?? [], out.jobs))) {
+        setLastPage(Math.max(0, page - 1));
         notify('You’ve reached the end of these results.', 'info');
         return;
       }
+      setLastPage(null);
 
       setReport(out);
       setParams((p) => ({ ...p, page }));
@@ -661,7 +669,7 @@ export default function JobsPage({ view: areaView }: { view?: View } = {}) {
       notify('Sign in to analyse jobs.', 'error');
       return;
     }
-    const key = `${job.source}-${job.external_id}`;
+    const key = jobListKey(job);
     // Every card's button used to be disabled while ANY one of them was
     // opening, so a mis-click froze the whole list for the length of a network
     // write. Only the card in flight is busy now; the sequence guard is what
@@ -671,7 +679,7 @@ export default function JobsPage({ view: areaView }: { view?: View } = {}) {
     setOpeningKey(key);
     try {
       // Persist first (idempotent) so analysis/matching attach to a row.
-      const row = await saveJob(user.id, job);
+      const row = await openJob(user.id, job);
       if (seq !== openSeq.current) return;
       setWorkbench({
         jobText: `${job.title}\n${job.company}\n${job.location}\n\n${job.description}`,
@@ -726,7 +734,7 @@ export default function JobsPage({ view: areaView }: { view?: View } = {}) {
     setAnalyzing(true);
     try {
       const { extractResumeText } = await import('../parser/extract');
-      const { text } = await extractResumeText(file, { ocrEnabled: false });
+      const { text } = await extractResumeText(file, { ocrEnabled: settings.ocrEnabled });
       const desc = await saveJobDescription(user.id, { title: '', company: '', rawText: text });
       setWorkbench({ jobText: desc.raw_text, company: desc.company, title: desc.title, descriptionId: desc.id });
     } catch (e) {
@@ -951,6 +959,16 @@ export default function JobsPage({ view: areaView }: { view?: View } = {}) {
                     Details
                   </button>
                 </div>
+                {q.partial && (
+                  <p className="cx-notice" role="status">
+                    Some job sources didn’t respond, so this list may be missing jobs. Search again in a minute.
+                  </p>
+                )}
+                {q.salaryUnchecked > 0 && (
+                  <p className="cx-muted" role="status" style={{ fontSize: 13, margin: '0 0 12px' }}>
+                    {q.salaryUnchecked} job{q.salaryUnchecked === 1 ? '' : 's'} list pay in another currency, so the salary filter was not applied to {q.salaryUnchecked === 1 ? 'it' : 'them'}.
+                  </p>
+                )}
                 {!resumeInput && (
                   <p className="cx-muted" style={{ fontSize: 13, margin: '0 0 12px' }}>
                     Upload a resume to filter by match.
@@ -986,10 +1004,10 @@ export default function JobsPage({ view: areaView }: { view?: View } = {}) {
             const key = resultKeys.get(s);
             const ai = key ? matches.get(key) : undefined;
             const pct = effectiveMatch(s);
-            const opening = openingKey === `${job.source}-${job.external_id}`;
+            const opening = openingKey === jobListKey(job);
             return (
               <JobCard
-                key={`${job.source}-${job.external_id}-${i}`}
+                key={`${jobListKey(job)}-${i}`}
                 job={job}
                 declaredRights={settings.declaredRights}
                 score={pct}
@@ -1047,7 +1065,9 @@ export default function JobsPage({ view: areaView }: { view?: View } = {}) {
               {params.page > 0 && (
                 <button className="cx-btn cx-btn-sm" disabled={searching} onClick={() => void runSearch(params.page - 1)}>Previous page</button>
               )}
-              <button className="cx-btn cx-btn-sm" disabled={searching} onClick={() => void runSearch(params.page + 1)}>Next page</button>
+              {(lastPage == null || params.page < lastPage) && (
+                <button className="cx-btn cx-btn-sm" disabled={searching} onClick={() => void runSearch(params.page + 1)}>Next page</button>
+              )}
             </div>
           )}
 

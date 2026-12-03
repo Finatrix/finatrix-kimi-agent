@@ -26,11 +26,24 @@ function startsWith(bytes: Uint8Array, sig: number[], offset = 0): boolean {
   return sig.every((b, i) => bytes[offset + i] === b);
 }
 
+/** How far into the file a PDF header may sit (the PDF spec allows junk before `%PDF-` in the first 1024 bytes). */
+export const PDF_HEADER_WINDOW = 1024;
+
+function hasPdfHeader(bytes: Uint8Array): boolean {
+  const end = Math.min(bytes.length, PDF_HEADER_WINDOW) - 4;
+  for (let i = 0; i <= end; i++) {
+    if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46], i)) return true;
+  }
+  return false;
+}
+
 /** Detect the real container format from the first bytes of the file. */
 export function sniffKind(bytes: Uint8Array): ResumeFileKind | null {
-  if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46])) return 'pdf';            // %PDF
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return 'docx';           // ZIP (OOXML)
   if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return 'doc'; // OLE2
+  // Last, and by search: Office containers start with their own signature, so a stray
+  // `%PDF` inside one must not win.
+  if (hasPdfHeader(bytes)) return 'pdf';                                    // %PDF
   return null;
 }
 
@@ -57,7 +70,7 @@ export async function validateResumeFile(file: File): Promise<ValidatedFile> {
     throw new CareersError('validation', 'Unsupported file type. Please upload a PDF, DOCX or DOC resume.');
   }
 
-  const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  const head = new Uint8Array(await file.slice(0, PDF_HEADER_WINDOW).arrayBuffer());
   const sniffed = sniffKind(head);
   if (!sniffed) {
     throw new CareersError('validation', 'This file does not look like a valid PDF or Word document. It may be corrupted.');

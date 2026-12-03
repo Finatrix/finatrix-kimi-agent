@@ -35,7 +35,19 @@ export async function extractResumeText(
     if (compatibilityMessage) throw new CareersError('validation', compatibilityMessage);
     const { extractPdfText, renderPdfPages } = await import('./pdf');
     const { text, pages } = await extractPdfText(bytes);
-    if (text.length >= MIN_TEXT_CHARS) {
+    // A scan can carry a text layer that is only a watermark or footer repeated on
+    // every page. That passes the length check but is not the document.
+    const watermarkOnly = text.length >= MIN_TEXT_CHARS && !hasRealText(text);
+    if (text.length >= MIN_TEXT_CHARS && !(watermarkOnly && ocrEnabled)) {
+      return { text: finalize(text), method: 'pdf-text', pages };
+    }
+    if (watermarkOnly) {
+      // OCR is on: read the page images, and keep the text layer if OCR does no better.
+      const { ocrImages } = await import('./ocr');
+      const ocrText = await ocrImages(await renderPdfPages(bytes), onOcrProgress).catch(() => '');
+      if (ocrText.length >= MIN_TEXT_CHARS && distinctWords(ocrText) > distinctWords(text)) {
+        return { text: finalize(ocrText), method: 'ocr', pages };
+      }
       return { text: finalize(text), method: 'pdf-text', pages };
     }
     if (!ocrEnabled) {
@@ -68,6 +80,16 @@ export async function extractResumeText(
   // Legacy binary .doc
   const { extractDocText } = await import('./doc');
   return { text: finalize(extractDocText(bytes)), method: 'doc', pages: null };
+}
+
+function distinctWords(text: string): number {
+  return new Set(text.toLowerCase().match(/\p{L}{2,}/gu) ?? []).size;
+}
+
+/** A real document uses many different words; a repeated watermark uses a handful. */
+export const MIN_DISTINCT_WORDS = 25;
+export function hasRealText(text: string): boolean {
+  return distinctWords(text) >= MIN_DISTINCT_WORDS;
 }
 
 function finalize(text: string): string {
