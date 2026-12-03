@@ -1,3 +1,4 @@
+import { plainAmount } from './formula';
 import { parseShares, type ShareEntry, type SplitDraft, type SplitRule } from './groupSplit';
 
 /** Someone who can pay or share in a group expense (a current member). */
@@ -43,8 +44,11 @@ export function splitDraftOf(state: SplitState): SplitDraft {
   const values: Record<string, number> = {};
   for (const id of state.included) {
     if (state.rule === 'shares') {
-      const n = Number(String(state.weights[id] ?? '').trim().replace(',', '.'));
-      values[id] = state.weights[id] === undefined || state.weights[id].trim() === '' ? 1 : n;
+      // The shared amount grammar, so a sum ("3/2") works as in any number
+      // box. An unreadable entry, a decimal comma ("1,5") included, is NaN and
+      // refused by checkSplit rather than guessed at.
+      const raw = String(state.weights[id] ?? '').trim();
+      values[id] = raw === '' ? 1 : Number(plainAmount(raw) || NaN);
     } else if (state.rule === 'exact') {
       values[id] = state.exact[id] ?? 0;
     }

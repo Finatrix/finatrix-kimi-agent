@@ -1,5 +1,5 @@
 import { useId, useState, type KeyboardEvent, type RefObject } from 'react';
-import { evaluateFormula, isFormula } from '../lib/formula';
+import { evaluateFormula, isFormula, type FormulaKind } from '../lib/formula';
 
 /**
  * A money field that also accepts arithmetic.
@@ -50,19 +50,21 @@ export interface AmountInputProps {
   onBlur?: () => void;
   /** Fired when the field gains focus. Used by MoneyField to enter draft mode. */
   onFocus?: () => void;
+  /** A rate keeps its precision instead of being rounded to the cent (lib/formula). */
+  kind?: FormulaKind;
 }
 
 export function AmountInput({
   id, value, onChange, sym, className = 'fi', inputRef,
   invalid = false, errorId, describedBy, placeholder = '0', required, ariaLabel, ariaLabelledBy,
-  autoFocus, onKeyDown, onBlur, onFocus,
+  autoFocus, onKeyDown, onBlur, onFocus, kind = 'amount',
 }: AmountInputProps) {
   // Set on blur only, so a partially typed formula is never an error yet.
   const [blurredValue, setBlurredValue] = useState<string | null>(null);
   const hintId = `${useId()}-amt-hint`;
 
   const trimmed = value.trim();
-  const parsed = trimmed ? evaluateFormula(trimmed) : null;
+  const parsed = trimmed ? evaluateFormula(trimmed, kind) : null;
   // A parent can restore the committed value or apply a suggestion on blur.
   // Validation belongs to the exact draft that was checked, never that new value.
   const blurError = blurredValue === value && parsed && !parsed.ok ? parsed.error : null;
@@ -130,7 +132,7 @@ export function AmountInput({
           role="status"
           aria-live="polite"
         >
-          {showBlurError ? blurError : `= ${sym}${formatPreview(parsed!.ok ? parsed!.value : 0)}`}
+          {showBlurError ? blurError : `= ${sym}${formatPreview(parsed!.ok ? parsed!.value : 0, kind)}`}
         </div>
       )}
     </>
@@ -143,6 +145,7 @@ export function AmountInput({
  * typing in, not in a report, and a locale-formatted figure here would compete
  * with the total it is about to become.
  */
-function formatPreview(n: number): string {
-  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+function formatPreview(n: number, kind: FormulaKind): string {
+  // A rate of 0.005263 must not preview as 0.01.
+  return n.toLocaleString(undefined, kind === 'rate' ? { maximumSignificantDigits: 6 } : { maximumFractionDigits: 2 });
 }
