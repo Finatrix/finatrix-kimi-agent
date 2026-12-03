@@ -83,15 +83,28 @@ describe('quick add — the one-line entry route', () => {
     expect(localStorage.getItem('fx_expenses')).toBeNull();
   });
 
-  it('falls back to the form\'s selected category when the line names none', () => {
+  it('never files a line that names no category under Rent on a fresh ledger (M14)', () => {
+    renderPage();
+    const input = screen.getByLabelText('Quick add');
+    fireEvent.change(input, { target: { value: '500 something obscure' } });
+    expect(screen.getByText(/No category yet/)).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(localStorage.getItem('fx_expenses')).toBeNull();
+  });
+
+  it('falls back to the most-used category when the line names none', () => {
+    localStorage.setItem('fx_expenses', JSON.stringify([
+      { id: 'g1', amount: 80, category: 'groceries', date: '2026-01-05' },
+      { id: 'g2', amount: 90, category: 'groceries', date: '2026-01-06' },
+    ]));
     renderPage();
     const input = screen.getByLabelText('Quick add');
     fireEvent.change(input, { target: { value: '500 something obscure' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    // Rent is the first budget category, i.e. the form's default selection.
     const stored = JSON.parse(localStorage.getItem('fx_expenses') || '[]');
-    expect(stored[0].category).toBe('rent');
+    expect(stored[0]).toMatchObject({ amount: 500, category: 'groceries' });
   });
 });
 
@@ -175,7 +188,7 @@ describe('analytics — the empty state', () => {
     renderPage();
     fireEvent.click(screen.getByRole('tab', { name: /Analytics/ }));
     expect(screen.queryByText('Your analytics start here')).toBeNull();
-    expect(screen.getByText(/Avg per month/i)).toBeInTheDocument();
+    expect(screen.getByText(/Avg money out a month/i)).toBeInTheDocument();
   });
 });
 

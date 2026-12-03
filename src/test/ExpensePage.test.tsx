@@ -23,7 +23,10 @@ function renderPage() {
  */
 function openAddSheet(): HTMLElement {
   fireEvent.click(screen.getByRole('button', { name: 'Add an expense' }));
-  return screen.getByRole('dialog');
+  const dialog = screen.getByRole('dialog');
+  // A fresh ledger has no default category (M14), so choose one, as a person must.
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Rent (Needs)' }));
+  return dialog;
 }
 
 function addSpend(amount: string) {
@@ -43,7 +46,7 @@ describe('ExpensePage (React) — dashboard wiring', () => {
     expect(screen.getByText('Your money, tracked and understood.')).toBeInTheDocument();
     expect(screen.getByText(/Export ▾/)).toBeInTheDocument();
     expect(screen.getByText('Monthly budget')).toBeInTheDocument();
-    expect(screen.getByText('Monthly spent')).toBeInTheDocument();
+    expect(screen.getByText('Money out')).toBeInTheDocument();
     // No budget: the slot is the action that fills it, not a dash.
     expect(screen.getByRole('link', { name: /Set a budget/ })).toHaveAttribute('href', '/tools/budget');
     // Needs / Wants / Savings summary block from Budget Builder sections.
@@ -54,8 +57,7 @@ describe('ExpensePage (React) — dashboard wiring', () => {
     renderPage();
     addSpend('500');
 
-    // Default category is the most-used one, and with an empty ledger that is
-    // the first budget category (Rent). Spent rolls up.
+    // Spent rolls up into the category chosen.
     const top = screen.getByText('Top spending categories').closest('.card') as HTMLElement;
     expect(within(top).getByText('Rent')).toBeInTheDocument();
     // The transactions list shows it too.
@@ -153,7 +155,7 @@ describe('ExpensePage (React) — dashboard wiring', () => {
 
   it('edits a transaction in place without creating a duplicate', () => {
     renderPage();
-    // A Rent expense of 500 (Rent is the default first category).
+    // A Rent expense of 500.
     addSpend('500');
 
     const txCard = screen.getByText('Transactions').closest('.card') as HTMLElement;
@@ -170,7 +172,7 @@ describe('ExpensePage (React) — dashboard wiring', () => {
 
     // Still exactly one transaction; monthly spent reflects the edit.
     expect(within(txCard).getByText(/^1 in /)).toBeTruthy();
-    const spentCell = screen.getByText('Monthly spent').closest('.stat-cell') as HTMLElement;
+    const spentCell = screen.getByText('Money out').closest('.stat-cell') as HTMLElement;
     expect(within(spentCell).getByText('₹750')).toBeInTheDocument();
   });
 
@@ -296,6 +298,7 @@ describe('ExpensePage (React) — dashboard wiring', () => {
 
     const amount = within(dialog).getByLabelText(/^Amount \(₹\)$/);
     fireEvent.change(amount, { target: { value: '75.5' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Groceries (Needs)' }));
     // Enter in a single-line input triggers the form’s submit event natively;
     // jsdom doesn’t implement implicit submission, so fire it on the form.
     fireEvent.submit(amount.closest('form') as HTMLFormElement);
@@ -312,11 +315,33 @@ describe('ExpensePage (React) — dashboard wiring', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add transaction' }));
 
-    // Modal stays open, the error is announced, nothing was written.
+    // Modal stays open, each error is announced, nothing was written.
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Enter an amount. Use a minus sign for a refund.');
+    expect(within(dialog).getAllByRole('alert').map((a) => a.textContent)).toEqual([
+      'Enter an amount. Use a minus sign for a refund.', 'Choose a category.',
+    ]);
     expect(within(dialog).getByLabelText(/^Amount \(₹\)$/)).toHaveAttribute('aria-invalid', 'true');
     expect(localStorage.getItem('fx_expenses')).toBeNull();
+  });
+
+  it('never files a spend under a category nobody chose (M14)', () => {
+    renderPage();
+    const txCard = screen.getByText('Transactions').closest('.card') as HTMLElement;
+    fireEvent.click(within(txCard).getByRole('button', { name: /Add your first transaction/ }));
+    const dialog = screen.getByRole('dialog');
+    // A fresh ledger has no history, so nothing is preselected — not Rent.
+    expect(within(dialog).queryAllByRole('button', { pressed: true })).toEqual([]);
+
+    fireEvent.change(within(dialog).getByLabelText(/^Amount \(₹\)$/), { target: { value: '40' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add transaction' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Choose a category.');
+    expect(localStorage.getItem('fx_expenses')).toBeNull();
+
+    // Choosing one clears the message and saves under it.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Eating Out (Wants)' }));
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add transaction' }));
+    expect(JSON.parse(localStorage.getItem('fx_expenses') || '[]')[0].category).toBe('eating_out');
   });
 
   it('confirms deletion from the edit modal, deletes, and restores via undo', () => {

@@ -6,8 +6,9 @@
  * ------------------------
  * The list is `detectRecurring`'s own output (the Expense Tracker's model),
  * narrowed to two things the person told us: the Subscriptions category, and
- * expenses they marked recurring. A subscription seen only once is not on it —
- * it has not repeated yet. The only new arithmetic is the yearly figure:
+ * expenses they marked recurring. Bills (Needs, such as rent) and money set
+ * aside are never on it. One in its first month (this month or the last) is
+ * listed with what was paid that month as its estimate. The only new arithmetic is the yearly figure:
  *
  *     yearly = estimatedMonthly × 12
  *
@@ -184,16 +185,24 @@ interface Candidate {
 }
 
 function candidates(
-  items: readonly ExpenseItem[], catMeta: Map<string, CatMeta>, prefs: RadarPrefs,
+  items: readonly ExpenseItem[], catMeta: Map<string, CatMeta>, prefs: RadarPrefs, now: Date,
 ): { found: Candidate[]; muted: ReadonlySet<string> } {
   const validKeys = new Set(catMeta.keys());
   // A merchant-less group is identified by its category alone, as in detectRecurring.
   const flagged = new Set<string>();
   const display = new Map<string, { date: string; name: string }>();
+  // Every group, with the months it was paid in, for the first-month rule below.
+  const groups = new Map<string, { cat: string; merchant: string; months: Set<string>; total: number; last: ExpenseItem }>();
   for (const e of items) {
     const merchant = (e.merchant || '').toLowerCase();
-    const identity = `${migrateCategory(e.category, validKeys)}::${merchant}`;
+    const cat = migrateCategory(e.category, validKeys);
+    const identity = `${cat}::${merchant}`;
     if (e.recurring) flagged.add(identity);
+    const g = groups.get(identity) ?? { cat, merchant, months: new Set<string>(), total: 0, last: e };
+    g.months.add((e.date || '').slice(0, 7));
+    g.total += e.amount;
+    if (e.date > g.last.date) g.last = e;
+    groups.set(identity, g);
     if (merchant && e.merchant) {
       const seen = display.get(identity);
       if (!seen || e.date > seen.date) display.set(identity, { date: e.date, name: e.merchant.trim() });
@@ -201,10 +210,15 @@ function candidates(
   }
 
   const found: Candidate[] = [];
+  const detected = new Set<string>();
   for (const p of detectRecurring([...items], catMeta)) {
+    detected.add(`${p.category}::${p.merchant ?? ''}`);
     const section = catMeta.get(p.category)?.section ?? null;
     // Savings and transfers are money moving, not a subscription.
     if (!isSpendingCategory({ k: p.category, section })) continue;
+    // Rent, utilities and other needs are bills, not subscriptions, even when
+    // marked recurring: the radar is for what a person could cancel.
+    if (section === 'needs') continue;
     const merchantKey = p.merchant ?? '';
     const identity = `${p.category}::${merchantKey}`;
     const isFlagged = flagged.has(identity);
@@ -229,6 +243,43 @@ function candidates(
       },
     });
   }
+  // Its first month (M18). `detectRecurring` needs a second payment, so a
+  // subscription the person filed under Subscriptions, or marked recurring,
+  // stayed hidden for its whole first month — and two merchant-less ones in
+  // the same month were one group it never returned. They are listed now,
+  // with what was paid that month as the estimate, under the same rules as
+  // above: never savings or transfers, never a bill such as rent. Only while
+  // that month is this one or the last: a payment that never came back after
+  // that was a one-off, or is yearly, and ×12 would misstate it.
+  const recent = new Set([monthAt(now, 0).month, monthAt(now, -1).month]);
+  for (const [identity, { cat, merchant, months, total, last }] of groups) {
+    if (detected.has(identity) || months.size !== 1 || !(total > 0)) continue;
+    if (!recent.has([...months][0])) continue;
+    const section = catMeta.get(cat)?.section ?? null;
+    if (!isSpendingCategory({ k: cat, section }) || section === 'needs') continue;
+    if (!SUBSCRIPTION_CATEGORIES.has(cat) && !flagged.has(identity)) continue;
+    const lastDay = Number((last.date || '').slice(8, 10));
+    if (!Number.isFinite(lastDay) || lastDay < 1) continue;
+    const meta = catMeta.get(cat);
+    const monthly = Math.round(total * 100) / 100;
+    found.push({
+      merchantKey: merchant,
+      row: {
+        key: subscriptionKey(cat, merchant || null),
+        name: display.get(identity)?.name ?? meta?.l ?? cat,
+        merchant: merchant || null,
+        category: cat,
+        label: meta?.l ?? cat,
+        icon: meta?.ic ?? 'other',
+        flagged: flagged.has(identity),
+        monthly,
+        yearly: Math.round(monthly * 12 * 100) / 100,
+        day: lastDay,
+        lastDate: last.date,
+        monthsSeen: 1,
+      },
+    });
+  }
   return { found, muted: new Set(prefs.muted) };
 }
 
@@ -248,7 +299,7 @@ export function computeRadar(
 ): Radar {
   const today = ymdLocal(now);
   const validKeys = new Set(catMeta.keys());
-  const { found, muted } = candidates(items, catMeta, prefs);
+  const { found, muted } = candidates(items, catMeta, prefs, now);
   const here = monthAt(now, 0);
   const next = monthAt(now, 1);
 
@@ -290,7 +341,7 @@ export function computeRadarEvents(
   items: readonly ExpenseItem[], catMeta: Map<string, CatMeta>, prefs: RadarPrefs, now: Date,
 ): RadarEvent[] {
   const validKeys = new Set(catMeta.keys());
-  const { found, muted } = candidates(items, catMeta, prefs);
+  const { found, muted } = candidates(items, catMeta, prefs, now);
   const events: RadarEvent[] = [];
   // Last month matters on the 1st (a bill due on the 31st), next month near the end.
   for (const offset of [-1, 0, 1]) {

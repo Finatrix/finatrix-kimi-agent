@@ -52,7 +52,9 @@ const saved = (): ExpenseItem[] => JSON.parse(localStorage.getItem('fx_expenses'
  */
 function openAddSheet(): HTMLElement {
   fireEvent.click(screen.getByRole('button', { name: 'Add an expense' }));
-  return screen.getByRole('dialog');
+  const dialog = screen.getByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Rent (Needs)' })); // no default category (M14)
+  return dialog;
 }
 const amountField = () => within(screen.getByRole('dialog')).getByLabelText(/^Amount/);
 const saveSheet = () =>

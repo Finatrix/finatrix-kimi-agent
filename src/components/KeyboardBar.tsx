@@ -124,17 +124,54 @@ export default function KeyboardBar() {
       // A key that somehow took focus hands it straight back (see Bar).
       if (inBar(e.target)) return;
       const el = editableField(e.target);
-      setField(el && wantsBar(el, native) ? el : null);
+      // Focus on anything else (a category button) is handled by focusout.
+      if (el) setField(wantsBar(el, native) ? el : null);
+    };
+    /*
+     * Leaving the field for something that is not a field closes the bar — but
+     * only once the tap that moved focus has finished. Closing gives the sheet
+     * back the bar's room (--fx-kbbar-space), which moves everything in it, and
+     * a press that blurred the field at `mousedown` then released over a
+     * different spot: the first tap on a category after typing an amount was
+     * lost. So the close waits for the pointer to lift, and for that press's
+     * click, which is dispatched in the same task as the release.
+     */
+    let pointerDown = false;
+    let closePending = false;
+    let closeTimer = 0;
+    const closeUnlessField = () => {
+      const el = editableField(document.activeElement);
+      if (!el || !wantsBar(el, native)) setField(null);
+    };
+    const scheduleClose = () => {
+      window.clearTimeout(closeTimer);
+      closeTimer = window.setTimeout(closeUnlessField, 0);
     };
     const onFocusOut = (e: FocusEvent) => {
       if (pressing.current || inBar(e.relatedTarget)) return;
-      if (!editableField(e.relatedTarget)) setField(null);
+      if (editableField(e.relatedTarget)) return;
+      if (pointerDown) closePending = true;
+      else scheduleClose();
+    };
+    const onPointerDown = () => { pointerDown = true; };
+    const onPointerUp = () => {
+      pointerDown = false;
+      if (!closePending) return;
+      closePending = false;
+      scheduleClose();
     };
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointerup', onPointerUp, true);
+    document.addEventListener('pointercancel', onPointerUp, true);
     return () => {
+      window.clearTimeout(closeTimer);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('pointerup', onPointerUp, true);
+      document.removeEventListener('pointercancel', onPointerUp, true);
     };
   }, []);
 
