@@ -187,8 +187,11 @@
    bar on anything wider than a phone. Set on the scroller (`html`) because
    scroll-padding only has an effect there, and matched to `.fx-tools` so it
    applies exactly while this shell is mounted. */
-html:has(.fx-tools) { --scroll-offset: 60px; }
-@media(min-width:768px){ html:has(.fx-tools) { --scroll-offset: 109px; } }
+html:has(.fx-tools:not(.fx-scope)) { --scroll-offset: 60px; }
+@media(min-width:768px){ html:has(.fx-tools:not(.fx-scope)) { --scroll-offset: 109px; } }
+/* Below 1280px the pills wrap to a second row (NavPills wraps on purpose), so
+   the sticky stack is 56px + about 83px. */
+@media(min-width:768px) and (max-width:1279.98px){ html:has(.fx-tools:not(.fx-scope)) { --scroll-offset: 143px; } }
 
 /* On a phone the five-tab bar is fixed to the bottom edge, so a control that
    focus scrolls into view would otherwise land underneath it (WCAG 2.2, 2.4.11
@@ -197,7 +200,10 @@ html:has(.fx-tools) { --scroll-offset: 60px; }
 @media(max-width:767px){ html:has(.fx-mobnav) { scroll-padding-bottom: calc(72px + var(--fx-safe-bottom)); } }
 
 /* ============ TOOL NAV (in-page tab bar) ============ */
-.fx-tools .nav-wrap { position: sticky; top: var(--fx-safe-top); z-index: var(--z-toolnav); background: var(--nav-solid); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--hair); }
+/* Sticks under the app bar (its 56px min-height), not at the top edge. At the
+   top edge it slid beneath the app bar as soon as the page scrolled, leaving
+   a strip of half-hidden pills under the logo (M44). */
+.fx-tools .nav-wrap { position: sticky; top: calc(var(--fx-safe-top) + 56px); z-index: var(--z-toolnav); background: var(--nav-solid); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--hair); }
 /* The tool bar's layout. The PILLS themselves are styled once, globally, in
    src/index.css — the landing page renders the identical component outside
    `.fx-tools`, where none of this file's colour tokens resolve, so a second
@@ -295,6 +301,9 @@ body.fx-has-add-fab .fx-tools .wrap { padding-bottom: calc(18px + var(--ctl-h-lg
    because this stylesheet is a lazy route chunk that loads after the utility
    layer, so the `display:grid` above would win the cascade tie on desktop. */
 @media(min-width:768px){ .fx-mobnav { display: none; } }
+/* The same bar on Learn and Profile in the apps (ui/OutsideTabBar.tsx): the
+   page's last lines clear it. */
+@media(max-width:767px){ html.fx-tabbar-on body { padding-bottom: calc(60px + var(--fx-safe-bottom)); } }
 
 /* ---- Methodology / transparency disclosure (shared primitive) ---- */
 .fx-tools .fx-method { margin-top: 12px; }

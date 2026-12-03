@@ -8,6 +8,7 @@ import { trackPageView } from './lib/analytics'
 import { applySeo } from './lib/seo'
 import { RESET_PASSWORD_PATH } from './shared/routes'
 import NativeShell from './native/NativeShell'
+import AppTabBar from './components/AppTabBar'
 import AppLock from './native/AppLock'
 import KeyboardBar from './components/KeyboardBar'
 import { canPurchaseInApp, isNativeApp } from './native/platform'
@@ -246,6 +247,7 @@ export default function App() {
         </Routes>
         </PageErrorBoundary>
         </main>
+        <AppTabBar />
       </Suspense>
       <LoginReminderModal />
     </ErrorBoundary>
