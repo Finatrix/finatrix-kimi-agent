@@ -47,7 +47,41 @@ describe('format parity — cfmt / cfmtSh (all currencies)', () => {
         [`let FXC = ${JSON.stringify(code)};`, CURRENCIES_SRC, extractFnSource(toolsHtml, 'cfmtSh')],
         'cfmtSh'
       );
-      for (const n of GRID) expect(cfmtSh(n, code)).toBe(original(n));
+      for (const n of GRID) {
+        if (SH_FIXED(n, code)) continue;
+        expect(cfmtSh(n, code)).toBe(original(n));
+      }
     });
   }
+});
+
+/**
+ * Where cfmtSh deliberately departs from the original (2.0.1, m50): the sign
+ * sits before the symbol, and an amount that rounds up to a rung boundary uses
+ * that rung. Display only. Every other grid point is still byte-for-byte.
+ */
+const SH_FIXED = (n: number, code: string) =>
+  n < 0 && Math.round(Math.abs(n)) !== 0
+  || (code === 'INR' ? [99999, 9999999] : [999999]).includes(n);
+
+describe('cfmtSh — the 2.0.1 display fixes', () => {
+  it('puts the minus sign before the symbol', () => {
+    expect(cfmtSh(-5000, 'INR')).toBe('−₹5K');
+    expect(cfmtSh(-1234567, 'INR')).toBe('−₹12L');
+    expect(cfmtSh(-1500, 'USD')).toBe('−$2K');
+    expect(cfmtSh(-2.5e9, 'AUD')).toBe('−A$2.5B');
+    expect(cfmtSh(-0.4, 'INR')).toBe('₹0');
+  });
+
+  it('moves up a rung instead of printing 100K, 100L or 1000K', () => {
+    expect(cfmtSh(99999, 'INR')).toBe('₹1L');
+    expect(cfmtSh(9999999, 'INR')).toBe('₹1.0Cr');
+    expect(cfmtSh(999.6, 'INR')).toBe('₹1K');
+    expect(cfmtSh(999999, 'USD')).toBe('$1.0M');
+    expect(cfmtSh(999960000, 'USD')).toBe('$1.0B');
+    expect(cfmtSh(-99999, 'INR')).toBe('−₹1L');
+    // Just below the point where rounding crosses over, nothing changes.
+    expect(cfmtSh(99499, 'INR')).toBe('₹99K');
+    expect(cfmtSh(99999, 'USD')).toBe('$100K');
+  });
 });
