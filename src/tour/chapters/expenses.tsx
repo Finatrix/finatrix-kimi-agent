@@ -202,6 +202,10 @@ const expenses: TourChapter = {
   title: 'Expense Tracker',
   route: '/tools/expenses',
   tagline: 'Log a spend in one line, and see what is safe to spend.',
+  trackOnly: {
+    tagline: 'Log a spend in one line, and see where the month goes.',
+    introBody: 'Log what you spend in a few words. The tracker files it by category and shows how the month is adding up, where the money went and what you spend on an average day.',
+  },
   minutes: 5,
   icon: 'expense',
   intro: {

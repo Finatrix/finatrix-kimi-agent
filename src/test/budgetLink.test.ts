@@ -18,7 +18,7 @@ import { focusWithoutBudget, snapshotJson, TRACKING_ONLY_GAP, withoutBudget } fr
 import { ask, askForMonthlyReview } from '../tools/ai/assistant';
 import { describeFocus, focusAriaLabel } from '../tools/ai/focus';
 import { buildExpenseExport } from '../tools/lib/reports';
-import { meetsNeeds } from '../tour/dom';
+import { chapterCopy, meetsNeeds } from '../tour/dom';
 import expensesChapter from '../tour/chapters/expenses';
 
 const transport = vi.hoisted(() => vi.fn());
@@ -380,6 +380,17 @@ describe('tour', () => {
     expect(track.some((id) => ['kpis', 'pacing', 'score', 'warnings', 'catbudgets', 'timeline', 'good'].includes(id))).toBe(false);
     // Absent means linked, so a chapter run without the setting is unchanged.
     expect(expensesChapter.steps.filter((st) => meetsNeeds(st.needs, env)).map((st) => st.id)).toEqual(linked);
+  });
+
+  it('the hub tagline and intro say nothing about a budget in track-only, and are unchanged when linked', () => {
+    const track = chapterCopy(expensesChapter, true);
+    expect(`${track.tagline} ${track.introBody}`).not.toMatch(/budget|safe to spend/i);
+    expect(track.tagline).not.toBe(expensesChapter.tagline);
+    expect(chapterCopy(expensesChapter, false)).toEqual({
+      tagline: expensesChapter.tagline,
+      introBody: expensesChapter.intro.body,
+    });
+    expect(expensesChapter.intro.body).toMatch(/Budget Builder/);
   });
 
   it('no step shown in track-only talks about a budget (the Budget Builder tool may be named)', () => {
