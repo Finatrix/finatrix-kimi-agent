@@ -79,7 +79,7 @@ export const CLUSTERS: Record<Cluster, { name: string; blurb: string }> = {
   money: {
     name: 'Money',
     blurb:
-      'How budgeting, saving, investing, debt, tax and retirement actually work in India — with the arithmetic shown, not asserted.',
+      'How budgeting, saving, investing, debt, tax and retirement actually work — with the arithmetic shown, not asserted.',
   },
   careers: {
     name: 'Careers',

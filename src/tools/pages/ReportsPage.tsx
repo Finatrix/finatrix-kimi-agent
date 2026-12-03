@@ -6,6 +6,7 @@ import { ExportMenu } from '../ui/ExportMenu';
 import { MonthNav } from '../ui/MonthNav';
 import { useToast } from '../ui/Toast';
 import { onLocalWrite } from '../lib/storage';
+import { formatDayLocal } from '../../lib/date';
 import { maskedAmount } from '../lib/format';
 import { AMOUNT_MASK, useAmountsHidden } from '../lib/hideAmounts';
 import { currentMonth, monthLabel } from '../lib/month';
@@ -87,7 +88,7 @@ export default function ReportsPage() {
         </div>
         {latestComplete && latestComplete !== selMonth && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelMonth(latestComplete)}>Use latest month with both sources: {monthLabel(latestComplete)}</button>}
         <ul className="fx-checklist">
-          {review.transactionCount > 0 && <li className="is-ok">{review.transactionCount} transactions dated {review.firstDate} to {review.lastDate}. This is recorded activity; missing days do not prove there was no spending.</li>}
+          {review.transactionCount > 0 && <li className="is-ok">{review.transactionCount} transactions dated {formatDayLocal(review.firstDate ?? '')} to {formatDayLocal(review.lastDate ?? '')}. This is recorded activity; missing days do not prove there was no spending.</li>}
           {review.budget && <li className="is-ok">Budget preview: {hidden ? maskedAmount(review.budget.currency) : `${review.budget.currency} ${review.budget.spent.toLocaleString()}`} allocated; {hidden ? AMOUNT_MASK : review.budget.free.toLocaleString()} left from recorded income.</li>}
           {review.checks.length > 0
             ? review.checks.map((check) => <li key={check.message} className="is-warn">{check.message}{' '}<Link to={check.href}>Review source</Link></li>)
