@@ -291,7 +291,12 @@ export default function DashboardPage() {
           <div className="fx-kpi-grid" role="group" aria-label="Key figures" data-tour="dashboard-kpis">
             <StatCell label="Budgeted income" value={snap.income != null ? cfmt(snap.income) : '—'} />
             <StatCell label="Planned savings rate" value={snap.savingsRatePct != null ? `${snap.savingsRatePct}%` : '—'} sub={snap.savingsRatePct != null ? 'Based on your budget allocation' : undefined} />
-            <StatCell label="Recorded spending" value={snap.monthlySpend != null ? cfmt(snap.monthlySpend) : '—'} />
+            {/* All money out, savings included (M10), and says so. */}
+            <StatCell
+              label="Money out"
+              value={snap.monthlySpend != null ? cfmt(snap.monthlySpend) : '—'}
+              sub={snap.monthlySetAside ? `${cfmt(snap.monthlySetAside)} of it saved or invested` : undefined}
+            />
             <StatCell
               label="Income less spending"
               value={snap.netCashflow != null ? cfmt(snap.netCashflow) : '—'}
@@ -347,7 +352,7 @@ export default function DashboardPage() {
               {snap.netCashflow != null ? cfmt(snap.netCashflow) : cfmt(snap.income)}
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 4 }}>
-              {snap.monthlySpend != null ? `${cfmtSh(snap.income)} budgeted income · ${cfmtSh(snap.monthlySpend)} recorded spending` : 'Add expense entries to see this month’s spending'}
+              {snap.monthlySpend != null ? `${cfmtSh(snap.income)} budgeted income · ${cfmtSh(snap.monthlySpend)} money out` : 'Add expense entries to see this month’s spending'}
             </div>
             {snap.monthlySpend != null && snap.income > 0 && (
               <div style={{ display: 'flex', height: 8, borderRadius: 980, overflow: 'hidden', background: 'var(--hair2)', marginTop: 14 }}>

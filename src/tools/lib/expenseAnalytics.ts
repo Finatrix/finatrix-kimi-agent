@@ -753,11 +753,14 @@ export function computeAnalyticsSummary(
     ? { name: topMerchantEntry[0], total: topMerchantEntry[1].total, count: topMerchantEntry[1].count }
     : null;
 
-  // Top category
+  // Top category. It is labelled spending, so it follows `splitOutflow`'s
+  // rule: savings, investments and transfers are money moved, not spent, and
+  // an SIP must never be named as where the money went.
   const validKeys = catKeys(catMeta);
   const byCat: Record<string, number> = {};
   items.forEach((e) => {
     const k = catKeyOf(e.category, validKeys);
+    if (!isSpendingCategory({ k, section: catMeta.get(k)?.section ?? null })) return;
     byCat[k] = (byCat[k] || 0) + e.amount;
   });
   const topCatEntry = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];

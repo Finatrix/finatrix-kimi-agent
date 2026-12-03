@@ -190,10 +190,14 @@ function candidates(
   // A merchant-less group is identified by its category alone, as in detectRecurring.
   const flagged = new Set<string>();
   const display = new Map<string, { date: string; name: string }>();
+  const groups = new Map<string, { cat: string; merchant: string; count: number; last: ExpenseItem }>();
   for (const e of items) {
     const merchant = (e.merchant || '').toLowerCase();
-    const identity = `${migrateCategory(e.category, validKeys)}::${merchant}`;
+    const cat = migrateCategory(e.category, validKeys);
+    const identity = `${cat}::${merchant}`;
     if (e.recurring) flagged.add(identity);
+    const g = groups.get(identity);
+    groups.set(identity, { cat, merchant, count: (g?.count ?? 0) + 1, last: g && g.last.date > e.date ? g.last : e });
     if (merchant && e.merchant) {
       const seen = display.get(identity);
       if (!seen || e.date > seen.date) display.set(identity, { date: e.date, name: e.merchant.trim() });
@@ -205,6 +209,9 @@ function candidates(
     const section = catMeta.get(p.category)?.section ?? null;
     // Savings and transfers are money moving, not a subscription.
     if (!isSpendingCategory({ k: p.category, section })) continue;
+    // Rent, utilities and other needs are bills, not subscriptions, even when
+    // marked recurring: the radar is for what a person could cancel.
+    if (section === 'needs') continue;
     const merchantKey = p.merchant ?? '';
     const identity = `${p.category}::${merchantKey}`;
     const isFlagged = flagged.has(identity);
@@ -226,6 +233,33 @@ function candidates(
         day: lastDay,
         lastDate: p.lastDate,
         monthsSeen: p.monthsDetected,
+      },
+    });
+  }
+  // A subscription logged once is listed only when the person marked it
+  // recurring: they have said it repeats, so it should not stay hidden for
+  // its whole first month. Its one payment is its estimate.
+  for (const [identity, { cat, merchant, count, last }] of groups) {
+    if (count !== 1 || !last.recurring || !SUBSCRIPTION_CATEGORIES.has(cat) || !(last.amount > 0)) continue;
+    const lastDay = Number((last.date || '').slice(8, 10));
+    if (!Number.isFinite(lastDay) || lastDay < 1) continue;
+    const meta = catMeta.get(cat);
+    const monthly = Math.round(last.amount * 100) / 100;
+    found.push({
+      merchantKey: merchant,
+      row: {
+        key: subscriptionKey(cat, merchant || null),
+        name: display.get(identity)?.name ?? meta?.l ?? cat,
+        merchant: merchant || null,
+        category: cat,
+        label: meta?.l ?? cat,
+        icon: meta?.ic ?? 'other',
+        flagged: true,
+        monthly,
+        yearly: Math.round(monthly * 12 * 100) / 100,
+        day: lastDay,
+        lastDate: last.date,
+        monthsSeen: 1,
       },
     });
   }

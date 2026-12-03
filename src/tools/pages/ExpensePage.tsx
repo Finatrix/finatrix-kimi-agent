@@ -29,7 +29,7 @@ import { amountsHidden } from '../lib/hideAmounts';
 import { reloadIfBuildIsStale } from '../../lib/chunkRecovery';
 import {
   loadExpenses, saveExpenses, etToday, etMonthsWithData, computeDashboard, genExpenseId,
-  isSpendingCategory, migrateCategory, ET_CATS,
+  isSpendingCategory, migrateCategory, splitOutflow, ET_CATS,
   type ExpenseItem, type DashResult, type DashCategory, type BudgetWarning,
   type SectionSplit,
 } from '../lib/expense';
@@ -68,7 +68,7 @@ import { WalletDock } from '../ui/WalletDock';
 import { ScoreCard, ScoreBadge } from '../ui/ScoreCard';
 import { BankBalanceCard } from '../ui/BankBalanceCard';
 import { PanelCard } from '../ui/PanelCard';
-import { computeExecutionScore, type ScoreResult } from '../lib/score';
+import { computeExecutionScore, withholdEarlyGrade, type ScoreResult } from '../lib/score';
 import {
   loadPanelPrefs, savePanelPrefs, togglePanel, type PanelKey, type PanelPrefs,
 } from '../lib/panelPrefs';
@@ -162,6 +162,8 @@ export default function ExpensePage() {
   const validKeys = useMemo(() => new Set(flatCats.map((c) => c.k)), [flatCats]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ExpenseItem | null>(null);
+  /** `editing` is an unsaved copy from Duplicate, not a row in the ledger. */
+  const [editingCopy, setEditingCopy] = useState(false);
   // Multi-level undo: every deletion pushes its victims (not an array
   // snapshot — snapshots can't compose across several deletes). Undo pops
   // the most recent batch and re-inserts it, so a run of mistaken deletes
@@ -303,9 +305,9 @@ export default function ExpensePage() {
    * why every input is a ratio rather than an amount.
    */
   const monthScore = useMemo(
-    () => computeExecutionScore({
+    () => withholdEarlyGrade(computeExecutionScore({
       month: selMonth, items, cats, budgetVals: budget.vals, income: budget.income, now,
-    }),
+    }), selMonth, now),
     [selMonth, items, cats, budget.vals, budget.income, now],
   );
   /**
@@ -441,10 +443,11 @@ export default function ExpensePage() {
     const next = before ? items.map((e) => (e.id === item.id ? item : e)) : [item, ...items];
     // An edit that moved nothing records nothing — `auditEdit` returns null and
     // the history stays a list of actual changes.
-    const event = before ? auditEdit(before, item) : auditEvent('add', item);
+    const event = before ? auditEdit(before, item) : auditEvent(editingCopy ? 'duplicate' : 'add', item);
     commit(next, event ? [event] : []);
     setModalOpen(false);
     setEditing(null);
+    setEditingCopy(false);
     const m = item.date.slice(0, 7);
     if (m !== selMonth) switchMonth(m);
   };
@@ -523,15 +526,18 @@ export default function ExpensePage() {
     return `${fmtForeign(parsed.amount, travel.ctx.currency)} = ${cfmt(home)}`;
   };
 
+  /**
+   * Duplicate opens the copy in the sheet; it reaches the ledger only when the
+   * person saves it (M15). It used to be committed first, so Cancel left it
+   * behind.
+   */
   const duplicateTransaction = (src: ExpenseItem) => {
     const nowIso = new Date().toISOString();
     const copy: ExpenseItem = { ...src, id: genExpenseId(), date: etToday(), createdAt: nowIso, updatedAt: nowIso };
     delete copy.editCount;
-    commit([copy, ...items], [auditEvent('duplicate', copy)]);
     setEditing(copy);
+    setEditingCopy(true);
     setModalOpen(true);
-    const m = copy.date.slice(0, 7);
-    if (m !== selMonth) switchMonth(m);
   };
 
   /**
@@ -581,7 +587,7 @@ export default function ExpensePage() {
     }
   };
 
-  const openEdit = (item: ExpenseItem) => { setEditing(item); setModalOpen(true); };
+  const openEdit = (item: ExpenseItem) => { setEditing(item); setEditingCopy(false); setModalOpen(true); };
   const openAdd = () => { setEditing(null); setAddToGroup(undefined); cameFromGroup.current = null; setModalOpen(true); };
 
   /**
@@ -970,14 +976,19 @@ export default function ExpensePage() {
   const exportTransactions = (kind: ExportKind, list: ExpenseItem[], scopeLabel: string) => {
     if (list.length === 0) return;
     const byCat: Record<string, number> = {};
-    list.forEach((t) => { byCat[t.category] = (byCat[t.category] || 0) + t.amount; });
+    list.forEach((t) => {
+      const k = migrateCategory(t.category, validKeys);
+      byCat[k] = (byCat[k] || 0) + t.amount;
+    });
     const total = list.reduce((s, t) => s + t.amount, 0);
     const sectionOf = (k: string) => flatCats.find((c) => c.k === k)?.section ?? null;
     runExport(kind, {
       monthLabel: `${monthLabel(selMonth)} (${scopeLabel})`,
       currency: code,
       totalSpent: total,
-      dailyAvg: r.dailyAvg,
+      // The month's own rule (logged ÷ days elapsed), applied to the selection:
+      // the month's figure beside a selection's total disagreed with it (m51).
+      dailyAvg: r.daysElapsed > 0 ? total / r.daysElapsed : 0,
       txCount: list.length,
       budget: 0,
       daysInMonth: r.daysInMonth,
@@ -1219,7 +1230,11 @@ export default function ExpensePage() {
           editing={editing}
           cats={flatCats}
           sym={sym}
-          defaultCat={defaultCatKey}
+          // Only a category from the person's own history is preselected. With
+          // none, they choose: the first category (Rent) was being filed
+          // silently (M14).
+          defaultCat={recentCatKeys[0] ?? ''}
+          copy={editingCopy}
           recentCats={recentCatKeys}
           learned={learnedWords}
           todayKey={todayKey}
@@ -1227,7 +1242,7 @@ export default function ExpensePage() {
           history={editing ? historyFor(audit, editing.id) : []}
           cfmt={cfmt}
           onSave={saveTransaction}
-          onClose={() => { setModalOpen(false); setEditing(null); }}
+          onClose={() => { setModalOpen(false); setEditing(null); setEditingCopy(false); }}
           onDelete={deleteTransaction}
           onDuplicate={duplicateTransaction}
           trips={trips}
@@ -1309,7 +1324,7 @@ export default function ExpensePage() {
           inputs={[
             { label: 'Month', value: monthLabel(selMonth) },
             { label: 'Entries recorded', value: String(r.txCount) },
-            { label: 'Recorded spending', value: cfmt(r.monthlySpent) },
+            { label: 'Money out, savings included', value: cfmt(r.monthlySpent) },
             { label: 'Budget for the month', value: r.monthlyBudget > 0 ? cfmt(r.monthlyBudget) : 'Not set' },
           ]}
           assumptions={[
@@ -1477,9 +1492,14 @@ function OverviewTab({
         {/* Spending is a figure, not a warning: it stays in the ink colour
             (an orange "₹0 spent" read as a problem before anything was
             logged). Over budget is the red case, on the card beside it. */}
+        {/* Everything that left the account, savings included (M10): the
+            label says so rather than calling an SIP "spent". */}
         <Kpi
           v={cfmt(r.monthlySpent)}
-          l={isFutureMonth ? 'Scheduled' : 'Monthly spent'}
+          l={isFutureMonth ? 'Scheduled' : 'Money out'}
+          sub={r.monthlySpent - r.spendableSpent > 0.005
+            ? `${cfmt(r.monthlySpent - r.spendableSpent)} of it saved or invested`
+            : undefined}
         />
         {r.monthlyBudget > 0 ? (
           <Kpi
@@ -1531,8 +1551,8 @@ function OverviewTab({
               included". */}
           <Metric
             label="Days remaining"
-            value={r.isCurrentMonth ? String(r.daysRemaining) : '0'}
-            note={r.isCurrentMonth ? `of ${r.daysInMonth}, today included` : 'Month complete'}
+            value={r.isCurrentMonth ? String(r.daysRemaining) : isFutureMonth ? String(r.daysInMonth) : '0'}
+            note={r.isCurrentMonth ? `of ${r.daysInMonth}, today included` : isFutureMonth ? 'Not started yet' : 'Month complete'}
             accent="var(--blue)"
           />
           <Metric
@@ -1540,7 +1560,7 @@ function OverviewTab({
             value={r.dailySafeSpend != null ? cfmt(r.dailySafeSpend) : '—'}
             note={r.dailySafeSpend == null
               ? (r.spendableBudget > 0
-                  ? 'Month complete'
+                  ? (isFutureMonth ? 'Starts with the month' : 'Month complete')
                   : r.monthlyBudget > 0
                     ? 'Your budget is all savings'
                     : 'Set a budget to see this')
@@ -1815,7 +1835,12 @@ function AnalyticsTab({
     [items, selMonth]
   );
   const paymentBreakdown = useMemo(() => computePaymentBreakdown(monthItems), [monthItems]);
-  const heatmap = useMemo(() => computeDailyHeatmap(items, selMonth), [items, selMonth]);
+  // "Daily spending": the same consumption `splitOutflow` counts, so the
+  // busiest day is never the day the SIP went out (M11).
+  const heatmap = useMemo(
+    () => computeDailyHeatmap(splitOutflow(items, new Set(catMeta.keys()), catMeta).consumed, selMonth),
+    [items, selMonth, catMeta],
+  );
   const summary = useMemo(() => computeAnalyticsSummary(items, catMeta), [items, catMeta]);
 
   if (items.length === 0) {
@@ -2164,7 +2189,17 @@ function RecurringTab({
 }) {
   const patterns = useMemo(() => detectRecurring(items, catMeta), [items, catMeta]);
   const recurringItems = useMemo(() => items.filter((e) => e.recurring).sort((a, b) => b.date.localeCompare(a.date)), [items]);
-  const totalMonthly = useMemo(() => patterns.reduce((s, p) => s + p.estimatedMonthly, 0), [patterns]);
+  const validKeys = useMemo(() => new Set(catMeta.keys()), [catMeta]);
+  // The estimate is called spending, so savings, investments and transfers
+  // are listed but not added in (m65) — `splitOutflow`'s rule.
+  const { totalMonthly, setAsideMonthly } = useMemo(() => {
+    let spend = 0, aside = 0;
+    for (const p of patterns) {
+      if (isSpendingCategory({ k: p.category, section: catMeta.get(p.category)?.section ?? null })) spend += p.estimatedMonthly;
+      else aside += p.estimatedMonthly;
+    }
+    return { totalMonthly: spend, setAsideMonthly: aside };
+  }, [patterns, catMeta]);
 
   if (patterns.length === 0 && recurringItems.length === 0) {
     return (
@@ -2180,12 +2215,26 @@ function RecurringTab({
 
   return (
     <>
-      {/* Summary */}
-      <div className="dash-grid" style={{ marginBottom: 14 }} data-tour="expenses-recurring">
-        <Kpi v={cfmt(totalMonthly)} l="Est. monthly recurring" color="var(--orange)" />
-        <Kpi v={String(patterns.length)} l="Recurring patterns" />
-        <Kpi v={cfmt(totalMonthly * 12)} l="Est. annual recurring" />
-      </div>
+      {/* Summary. Only once a pattern exists: before that every figure is a
+          ₹0 that reads as a broken total (m52). */}
+      {patterns.length > 0 ? (
+        <>
+          <div className="dash-grid" style={{ marginBottom: setAsideMonthly > 0 ? 8 : 14 }} data-tour="expenses-recurring">
+            <Kpi v={cfmt(totalMonthly)} l="Est. monthly recurring spending" color="var(--orange)" />
+            <Kpi v={String(patterns.length)} l="Recurring patterns" />
+            <Kpi v={cfmt(totalMonthly * 12)} l="Est. annual recurring spending" />
+          </div>
+          {setAsideMonthly > 0 && (
+            <p className="note" style={{ margin: '0 0 14px' }}>
+              Savings, investments and transfers ({cfmt(setAsideMonthly)} a month) are listed below but not counted as spending.
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="note" style={{ margin: '0 0 14px' }} data-tour="expenses-recurring">
+          An expense marked recurring becomes a pattern, with a monthly estimate, once it is logged in a second month.
+        </p>
+      )}
 
       {/* Detected patterns */}
       {patterns.length > 0 && (
@@ -2200,8 +2249,8 @@ function RecurringTab({
                 <Icon name={p.icon} size={17} style={{ color: 'var(--gold)' }} />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>{p.merchant || p.label}</div>
-                <div className="note" style={{ fontSize: 11 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, overflowWrap: 'anywhere' }}>{p.merchant || p.label}</div>
+                <div className="note" style={{ fontSize: 11, overflowWrap: 'anywhere' }}>
                   {p.label}{p.merchant ? ` · ${p.merchant}` : ''} · {p.monthsDetected} months detected
                 </div>
               </div>
@@ -2219,7 +2268,7 @@ function RecurringTab({
         <div className="card">
           <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10 }}>Marked as recurring ({recurringItems.length})</div>
           {recurringItems.slice(0, 20).map((e) => {
-            const meta = catMeta.get(e.category);
+            const meta = catMeta.get(migrateCategory(e.category, validKeys));
             return (
               <button
                 key={e.id}
@@ -2350,8 +2399,14 @@ function ScheduledCard({
   );
 }
 
-function Kpi({ v, l, color }: { v: string; l: string; color?: string }) {
-  return <div className="stat-cell"><div className="v" style={color ? { color } : undefined}>{v}</div><div className="l">{l}</div></div>;
+function Kpi({ v, l, color, sub }: { v: string; l: string; color?: string; sub?: string }) {
+  return (
+    <div className="stat-cell">
+      <div className="v" style={color ? { color } : undefined}>{v}</div>
+      <div className="l">{l}</div>
+      {sub && <div className="l" style={{ marginTop: 2, color: 'var(--ink3)' }}>{sub}</div>}
+    </div>
+  );
 }
 
 /** A labelled figure with a supporting line — the dashboard's secondary tier. */
@@ -3135,11 +3190,14 @@ function Heatmap({ days, cfmt, monthText }: {
                 title={`${dayNum} ${monthText}: ${cfmt(d.amount)}, ${d.txCount} transaction${d.txCount === 1 ? '' : 's'}`}
                 aria-label={`${dayNum} ${monthText}: ${cfmt(d.amount)}, ${d.txCount} transaction${d.txCount === 1 ? '' : 's'}`}
                 aria-pressed={active === d.date}
-                onMouseEnter={() => setActive(d.date)}
-                onMouseLeave={() => setActive((cur) => (cur === d.date ? null : cur))}
+                // Hover previews for a mouse only. A tap fires the emulated
+                // mouseenter and focus first, so a toggling click then cleared
+                // the day it had just shown (M12): a press always selects.
+                onPointerEnter={(e) => { if (e.pointerType === 'mouse') setActive(d.date); }}
+                onPointerLeave={(e) => { if (e.pointerType === 'mouse') setActive((cur) => (cur === d.date ? null : cur)); }}
                 onFocus={() => setActive(d.date)}
                 onBlur={() => setActive((cur) => (cur === d.date ? null : cur))}
-                onClick={() => setActive((cur) => (cur === d.date ? null : d.date))}
+                onClick={() => setActive(d.date)}
               >
                 {dayNum}
               </button>
@@ -3271,7 +3329,7 @@ const TAB_STYLES = `
 }
 @media (pointer:coarse){.fx-tab{min-height:44px;}}
 @media (max-width:400px){.fx-tab svg{display:none;}}
-.fx-streak{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:10px;
+.fx-streak{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:10px;min-width:0;overflow-wrap:anywhere;
   background:var(--well);border:1px solid var(--well-border);font-size:12px;font-weight:600;color:var(--ink2);}
 
 /* Secondary metric tier — pacing & cash flow */

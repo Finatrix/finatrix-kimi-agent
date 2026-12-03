@@ -128,14 +128,14 @@ export function TravelBar({
 
 const TRAVEL_STYLES = `
 .fx-travel{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px;}
-.fx-travel-btn{gap:8px;}
-.fx-travel-strip{flex:1 1 280px;display:flex;align-items:center;gap:10px;min-height:var(--ctl-h-lg);padding:10px 14px;
+.fx-travel-btn{gap:8px;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left;}
+.fx-travel-strip{flex:1 1 280px;min-width:0;display:flex;align-items:center;gap:10px;min-height:var(--ctl-h-lg);padding:10px 14px;
   border-radius:14px;border:1px solid color-mix(in srgb, var(--blue) 35%, transparent);
   background:color-mix(in srgb, var(--blue) 8%, var(--card));color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer;
   transition:background .15s,border-color .15s;}
 @media (hover: hover) and (pointer: fine){.fx-travel-strip:hover{border-color:color-mix(in srgb, var(--blue) 60%, transparent);}}
 .fx-travel-strip svg{color:var(--blue);flex-shrink:0;}
-.fx-travel-text{flex:1;min-width:0;line-height:1.4;}
+.fx-travel-text{flex:1;min-width:0;line-height:1.4;overflow-wrap:anywhere;}
 .fx-travel-over{color:var(--red);font-weight:600;}
 .fx-travel-meter{display:block;height:4px;margin-top:6px;border-radius:4px;background:color-mix(in srgb, var(--blue) 16%, transparent);overflow:hidden;}
 .fx-travel-meter > span{display:block;height:100%;border-radius:inherit;background:var(--blue);}

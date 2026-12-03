@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDockSlot } from './dockSlots';
 
@@ -40,6 +40,7 @@ import { useDockSlot } from './dockSlots';
  */
 export function AddExpenseFab({ onAdd }: { onAdd: () => void }) {
   const slot = useDockSlot('add');
+  const away = useAwayWhileReading(!slot);
   // The extra foot-of-page padding is only for the un-docked fallback, where
   // this button stacks above the assistant.
   useEffect(() => {
@@ -49,7 +50,7 @@ export function AddExpenseFab({ onAdd }: { onAdd: () => void }) {
   }, [slot]);
 
   return createPortal(
-    <div className={`fx-tools fx-scope fx-add-dock${slot ? ' is-docked' : ''}`}>
+    <div className={`fx-tools fx-scope fx-add-dock${slot ? ' is-docked' : ''}${away ? ' is-away' : ''}`}>
       <button
         type="button"
         className="fx-add-fab"
@@ -79,4 +80,33 @@ export function AddExpenseFab({ onAdd }: { onAdd: () => void }) {
     </div>,
     slot ?? document.body,
   );
+}
+
+/**
+ * True while the page is being scrolled down (m62).
+ *
+ * The + floats over the right-hand edge, which is where every amount on the
+ * page ends, so reading down the list put it over the figures. It steps aside
+ * while the reader moves down and comes back on any scroll up, at the foot of
+ * the page (where room is reserved for it), and whenever it has keyboard focus
+ * (tools.css).
+ */
+function useAwayWhileReading(enabled: boolean): boolean {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const atFoot = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
+      if (atFoot || y < 80) setAway(false);
+      else if (y > lastY + 6) setAway(true);
+      else if (y < lastY - 6) setAway(false);
+      else return;
+      lastY = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); setAway(false); };
+  }, [enabled]);
+  return away;
 }

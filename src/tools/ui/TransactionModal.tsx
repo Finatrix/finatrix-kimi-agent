@@ -53,6 +53,8 @@ interface Props {
   onClose: () => void;
   onDelete?: (id: string) => void;
   onDuplicate?: (item: ExpenseItem) => void;
+  /** `editing` is an unsaved copy (Duplicate): it is added only on save. */
+  copy?: boolean;
   /** This transaction's own change history, newest first. Empty when unknown. */
   history?: AuditEntry[];
   /** Formats an amount in the active currency, for the history's diffs. */
@@ -147,7 +149,7 @@ function entryCurrency(
  */
 export default function TransactionModal({
   editing, cats, sym, defaultCat, recentCats = [], learned, todayKey, scheduleLimit,
-  onSave, onClose, onDelete, onDuplicate, history = [], cfmt, trips = [], homeCode = 'INR',
+  onSave, onClose, onDelete, onDuplicate, copy = false, history = [], cfmt, trips = [], homeCode = 'INR',
   groups = [], initialGroupId, onSaveToGroup,
 }: Props) {
   const isEdit = !!editing;
@@ -347,6 +349,7 @@ export default function TransactionModal({
   const amountRef = useRef<HTMLInputElement>(null);
   const chargedRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
+  const categoryRef = useRef<HTMLFieldSetElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
@@ -393,7 +396,8 @@ export default function TransactionModal({
     else if (!parsed.ok) e.amount = parsed.error;
     else if (parsed.value === 0) e.amount = 'Enter an amount other than 0.';
     else if (toGroup && parsed.value < 0) e.amount = 'A group expense is more than 0. Refunds stay personal.';
-    if (!cats.some((c) => c.k === d.category)) e.category = 'Choose an active category.';
+    if (!d.category) e.category = 'Choose a category.';
+    else if (!cats.some((c) => c.k === d.category)) e.category = 'Choose an active category.';
     if (!d.date) e.date = 'Pick a date.';
     else if (!validRecordDate(d.date)) e.date = 'Pick a valid calendar date.';
     else if (scheduleLimit && d.date > scheduleLimit) e.date = `Choose a date on or before ${scheduleLimit}.`;
@@ -413,7 +417,7 @@ export default function TransactionModal({
     const tags = draft.tags.split(',').map((t) => t.trim()).filter(Boolean);
     const nowIso = new Date().toISOString();
     const created = editing?.createdAt ?? nowIso;
-    const editCount = editing ? (editing.editCount ?? 0) + 1 : 0;
+    const editCount = editing && !copy ? (editing.editCount ?? 0) + 1 : 0;
     const money = spendMoney(formulaSignedAmount(draft.amount), {
       ctx: travel.ctx, ...entryCurrency(travel, currencyPick), paymentMethod: draft.paymentMethod,
     });
@@ -432,7 +436,7 @@ export default function TransactionModal({
       updatedAt: nowIso,
       ...(editCount > 0 ? { editCount } : {}),
     };
-  }, [draft, editing, selectedCategory, travel, currencyPick, chargedValue]);
+  }, [draft, editing, copy, selectedCategory, travel, currencyPick, chargedValue]);
 
   const submit = useCallback(() => {
     setSubmitted(true);
@@ -444,6 +448,7 @@ export default function TransactionModal({
       if (e.amount) amountRef.current?.focus();
       else if (e.charged) chargedRef.current?.focus();
       else if (e.date) dateRef.current?.focus();
+      else if (e.category) categoryRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed]')?.focus();
       return;
     }
     if (destGroup && onSaveToGroup) {
@@ -648,10 +653,10 @@ export default function TransactionModal({
           <span className="fx-tx-grab" aria-hidden="true" />
           <div>
             <h2 id={titleId} style={{ fontSize: 17, fontWeight: 700, margin: 0, letterSpacing: '-.01em' }}>
-              {isEdit ? 'Edit transaction' : 'Add a transaction'}
+              {copy ? 'Duplicate transaction' : isEdit ? 'Edit transaction' : 'Add a transaction'}
             </h2>
             <p id={descId} className="note" style={{ margin: '4px 0 0' }}>
-              {isEdit ? 'Your dashboard updates the moment you save.' : 'Log a spend — totals update instantly.'}
+              {copy ? 'Nothing is saved until you add the copy.' : isEdit ? 'Your dashboard updates the moment you save.' : 'Log a spend — totals update instantly.'}
             </p>
           </div>
           <button type="button" className="fx-tx-iconbtn" onClick={onClose} aria-label="Close" style={{ width: 'var(--ctl-h-md, 38px)', padding: 0 }}>
@@ -870,12 +875,14 @@ export default function TransactionModal({
               value={draft.note} onChange={(e) => set('note', e.target.value)} />
           </div>
 
-          <fieldset style={{ border: 'none', padding: 0, margin: '0 0 12px' }}>
+          <fieldset ref={categoryRef} style={{ border: 'none', padding: 0, margin: '0 0 12px' }}>
             <legend className="fl" style={{ padding: 0 }}>Category</legend>
             <p className="note" id="tx-category-help" role="status" style={{ marginBottom: 10 }}>
               {manualCategory ? 'Your category choice is kept when the name changes.'
                 : suggestion ? `Auto-selected ${categoryLabel}${suggestion.source === 'history' ? ' from your saved history' : ' from the transaction name'}. You can change it.`
-                : 'Type a merchant or description to suggest a category. Unrecognised names use your default; please review.'}
+                : selectedCategory
+                  ? `Type a merchant or description to suggest a category. Otherwise it is ${categoryLabel}, your most used.`
+                  : 'Type a merchant or description to suggest a category, or choose one below.'}
             </p>
             {manualCategory && <button type="button" className="fx-tx-recent" onClick={() => setManualCategory(false)}>
               Use automatic category
@@ -955,7 +962,7 @@ export default function TransactionModal({
           </label>
           </>}
 
-          {isEdit && (editing?.createdAt || editing?.updatedAt) && (
+          {isEdit && !copy && (editing?.createdAt || editing?.updatedAt) && (
             <div className="note" style={{ marginBottom: 10, paddingTop: 10, borderTop: '1px solid var(--hair2)', display: 'flex', flexWrap: 'wrap', gap: '2px 14px' }}>
               {editing?.createdAt && <span>Added {fmtStamp(editing.createdAt)}</span>}
               {editing?.editCount ? <span>Edited {editing.editCount}×</span> : null}
@@ -971,7 +978,7 @@ export default function TransactionModal({
               long form scrolls within the card. */}
           <div className="fx-tx-footer">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {isEdit && (
+              {isEdit && !copy && (
                 <>
                   {askAi && (
                     <button type="button" className="fx-tx-iconbtn" onClick={askAi}>
@@ -989,12 +996,15 @@ export default function TransactionModal({
               <div style={{ flex: 1 }} />
               <button type="button" className="fx-tx-iconbtn" onClick={onClose}>Cancel</button>
               <button type="submit" className="btn btn-sm" style={{ width: 'auto', minWidth: 120 }}>
-                {isEdit ? 'Save changes' : toGroup ? 'Add to group' : 'Add transaction'}
+                {copy ? 'Add copy' : isEdit ? 'Save changes' : toGroup ? 'Add to group' : 'Add transaction'}
               </button>
             </div>
-            <p className="note" style={{ margin: '8px 0 0', textAlign: 'right' }}>
-              Tip: press <kbd>{navigatorMeta()}</kbd> + <kbd>Enter</kbd> to save, <kbd>Esc</kbd> to close.
-            </p>
+            {/* A keyboard shortcut means nothing on a phone (m60). */}
+            {hasFinePointer() && (
+              <p className="note" style={{ margin: '8px 0 0', textAlign: 'right' }}>
+                Tip: press <kbd>{navigatorMeta()}</kbd> + <kbd>Enter</kbd> to save, <kbd>Esc</kbd> to close.
+              </p>
+            )}
           </div>
         </form>
 
@@ -1148,6 +1158,12 @@ function fmtStamp(iso: string): string {
   if (isNaN(d.getTime())) return iso;
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) +
     ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+/** A mouse or trackpad is the main pointer, so a keyboard is likely there too. */
+function hasFinePointer(): boolean {
+  return typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+    || window.matchMedia('(pointer: fine)').matches;
 }
 
 function navigatorMeta(): string {

@@ -78,6 +78,29 @@ export function cfmt(n: number, code = 'INR'): string {
   }
 }
 
+/**
+ * `cfmt` that keeps the paise or cents a person typed (m55).
+ *
+ * The ledger stores ₹1,200.50 exactly, and a transaction row is where someone
+ * checks it against a receipt, so rounding it to ₹1,201 there reads as a wrong
+ * figure. A whole amount prints exactly as `cfmt` does; so does an INR amount
+ * from a lakh up, which `cfmt` already shows on the lakh/crore scale.
+ */
+export function cfmtExact(n: number, code = 'INR'): string {
+  const v = Number(n) || 0;
+  const cents = Math.round(v * 100);
+  if (amountsHidden() || cents % 100 === 0) return cfmt(v, code);
+  const a = Math.abs(cents) / 100;
+  if (code === 'INR' && a >= 1e5) return cfmt(v, code);
+  const neg = cents < 0 ? '−' : '';
+  if (code === 'INR') return `${neg}₹${a.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  try {
+    return neg + new Intl.NumberFormat('en', { style: 'currency', currency: code }).format(a);
+  } catch {
+    return neg + currencySym(code) + a.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+}
+
 /** One rung of a short-number scale: amounts from `min` up are shown in `div`s. */
 interface ShortUnit { min: number; div: number; suffix: string; decimals: 0 | 1 }
 

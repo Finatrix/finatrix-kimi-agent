@@ -34,11 +34,22 @@ describe('computeRadar', () => {
     expect(r.yearlyTotal).toBe((649 + 119) * 12);
   });
 
-  it('leaves out ordinary bills, but takes any spending the person marked recurring', () => {
-    const items = [...monthly('utilities', 1800, 5, 'Power'), ...monthly('rent', 20000, 1, 'Landlord', { recurring: true })];
-    const r = computeRadar(items, CATS, NONE, NOW);
-    expect(r.subscriptions.map((s) => s.name)).toEqual(['Landlord']);
+  it('leaves out bills, even rent marked recurring, but takes a want the person marked recurring (M18)', () => {
+    const items = [
+      ...monthly('utilities', 1800, 5, 'Power'),
+      ...monthly('rent', 20000, 1, 'Landlord', { recurring: true }),
+      ...monthly('gym', 1500, 9, 'Cult', { recurring: true }),
+    ];
+    const cats = new Map(CATS).set('gym', { k: 'gym', l: 'Gym', ic: 'other', section: 'wants' });
+    const r = computeRadar(items, cats, NONE, NOW);
+    expect(r.subscriptions.map((s) => s.name)).toEqual(['Cult']);
     expect(r.subscriptions[0].flagged).toBe(true);
+  });
+
+  it('lists a subscription logged once when the person marked it recurring (M18)', () => {
+    const r = computeRadar([tx({ date: '2026-08-04', amount: 649, category: 'subscriptions', merchant: 'Netflix', recurring: true })], CATS, NONE, NOW);
+    expect(r.subscriptions).toHaveLength(1);
+    expect(r.subscriptions[0]).toMatchObject({ name: 'Netflix', monthly: 649, yearly: 7788, day: 4, monthsSeen: 1, nextDate: '2026-09-04' });
   });
 
   it('never counts savings or transfers, even when marked recurring', () => {

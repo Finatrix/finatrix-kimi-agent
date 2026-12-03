@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeExecutionScore, computePlanScore, fidelityScore, gradeFor,
-  planRealismScore, savingsRateScore, wantsShareScore,
+  planRealismScore, savingsRateScore, wantsShareScore, withholdEarlyGrade,
 } from '../tools/lib/score';
 import { computeBudget, mergedCats } from '../tools/lib/budget';
 import type { ExpenseItem } from '../tools/lib/expense';
@@ -269,5 +269,22 @@ describe('grades', () => {
     }
     expect(gradeFor(100).grade).toBe('exceptional');
     expect(gradeFor(0).grade).toBe('attention');
+  });
+});
+
+describe('withholdEarlyGrade (m66)', () => {
+  it('gives no verdict on the 3rd of the running month, but keeps the working', () => {
+    const scored = computeExecutionScore(goodMonth());
+    expect(scored.insufficient).toBe(false);
+    const early = withholdEarlyGrade(scored, '2026-05', new Date(2026, 4, 3, 9));
+    expect(early).toMatchObject({ gradeLabel: 'Too early', insufficient: true, score: scored.score });
+    expect(early.headline).toMatch(/3 days old/);
+    expect(early.components).toEqual(scored.components);
+  });
+
+  it('grades from the 7th, and always grades a month that has ended', () => {
+    const scored = computeExecutionScore(goodMonth());
+    expect(withholdEarlyGrade(scored, '2026-05', new Date(2026, 4, 7, 9))).toBe(scored);
+    expect(withholdEarlyGrade(scored, '2026-05', new Date(2026, 5, 2, 9))).toBe(scored);
   });
 });

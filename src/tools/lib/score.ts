@@ -521,6 +521,29 @@ export function computeExecutionScore({
   };
 }
 
+/** Days into a running month before it gets a grade. */
+export const MIN_GRADED_DAY = 7;
+
+/**
+ * Hold back the grade for the first days of the running month (m66).
+ *
+ * On the 3rd, three entries against a whole month's plan can score
+ * "Excellent", which is a verdict on a month that has barely happened. The
+ * score itself is untouched: the working stays available, only the grade and
+ * the dial wait until the first week is in.
+ */
+export function withholdEarlyGrade(result: ScoreResult, month: string, now: Date): ScoreResult {
+  if (result.insufficient || month !== ymLocal(now) || now.getDate() >= MIN_GRADED_DAY) return result;
+  const day = now.getDate();
+  return {
+    ...result,
+    grade: 'building',
+    gradeLabel: 'Too early',
+    headline: `${day === 1 ? 'The month started today' : `The month is ${day} days old`}. It gets a grade from the ${MIN_GRADED_DAY}th.`,
+    insufficient: true,
+  };
+}
+
 /** "Rent", "Rent and Phone", "Rent, Phone and 2 more" — a list a person reads. */
 function listOf(labels: readonly string[]): string {
   if (labels.length === 1) return labels[0];
