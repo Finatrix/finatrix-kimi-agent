@@ -862,7 +862,7 @@ const STYLES = `
 .fx-imp-state-title{margin:0;font-size:15px;font-weight:650;}
 .fx-imp-label{font-size:12px;font-weight:600;color:var(--ink2);}
 .fx-imp-input{height:38px;padding:0 10px;border-radius:10px;border:1px solid var(--hair2);
-  background:var(--well);color:var(--ink);font-size:13px;font-family:inherit;width:100%;max-width:320px;}
+  background:var(--well);color:var(--ink);font-size:max(13px, var(--field-min-fs));font-family:inherit;width:100%;max-width:320px;}
 .fx-imp-input:focus-visible{outline:none;border-color:var(--gold);box-shadow:var(--ring-gold);}
 .fx-imp-input-sm{height:30px;font-size:max(12.5px, var(--field-min-fs));max-width:none;}
 .fx-imp-select{cursor:pointer;}

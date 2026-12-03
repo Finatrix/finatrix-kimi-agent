@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { lazy } from 'react';
 import { render, screen, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import { AuthProvider } from '../context/AuthContext';
@@ -54,5 +55,34 @@ describe('ToolsLayout shell', () => {
     await screen.findByText('tool-outlet-content');
     const active = document.querySelector('.fx-navpills a.on');
     expect(active?.textContent).toBe('LifeMap');
+  });
+});
+
+describe('a tool page that is still loading (m135)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    cleanup();
+  });
+
+  it('keeps the shell and holds the page\'s space with the skeleton', async () => {
+    // A page chunk still on its way. Without a boundary inside the shell this
+    // suspended the whole app (its fallback replaced the shell), and the
+    // footer row sat right under the app bar until the page landed and pushed
+    // it down: a layout shift on every first visit.
+    const Pending = lazy(() => new Promise<never>(() => {}));
+    render(
+      <MemoryRouter initialEntries={['/tools/budget']}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/tools" element={<ToolsLayout />}>
+              <Route path=":toolId" element={<Pending />} />
+            </Route>
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('link', { name: 'FinatriX home' })).toBeInTheDocument();
+    const skeleton = await screen.findByRole('status', { name: 'Loading your data' });
+    expect(skeleton).toHaveStyle({ minHeight: '100svh' });
   });
 });

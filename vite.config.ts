@@ -119,13 +119,38 @@ function stripIndexHtmlComments(): Plugin {
   };
 }
 
+/**
+ * The entry chunk's file names, for `modulePreload.resolveDependencies` below.
+ *
+ * A lazy chunk that imports from the entry lists the entry among the files to
+ * preload before it runs, so Vite's helper added a `<link rel=modulepreload>`
+ * for a script the page had already loaded with its own `<script>` tag. Safari
+ * then warned that the entry "was preloaded but not used". Recorded here in
+ * `generateBundle`, which runs before Vite's own import analysis writes those
+ * lists (`enforce: 'pre'`).
+ */
+const entryChunks = new Set<string>()
+function recordEntryChunks(): Plugin {
+  return {
+    name: "fx-record-entry-chunks",
+    enforce: "pre",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      entryChunks.clear()
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type === "chunk" && chunk.isEntry) entryChunks.add(chunk.fileName)
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   if (command === "build") assertDeployableClientConfig(mode);
 
   return {
     base: '/',
-    plugins: [react(), stampServiceWorker(), stripIndexHtmlComments(), noWorkerFeed()],
+    plugins: [react(), stampServiceWorker(), stripIndexHtmlComments(), noWorkerFeed(), recordEntryChunks()],
     server: {
       // Honour an externally assigned port (e.g. preview harnesses); default 3000.
       port: Number(process.env.PORT) || 3000,
@@ -156,6 +181,10 @@ export default defineConfig(({ command, mode }) => {
       // never part of the initial bundle. The 500kB default warning is noise
       // for these specific, deliberately-lazy vendor chunks.
       chunkSizeWarningLimit: 600,
+      // Never preload the entry: it is already loaded (see recordEntryChunks).
+      modulePreload: {
+        resolveDependencies: (_file, deps) => deps.filter((dep) => !entryChunks.has(dep)),
+      },
     },
     test: {
       environment: "jsdom",

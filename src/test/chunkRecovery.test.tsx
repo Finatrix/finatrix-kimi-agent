@@ -5,10 +5,10 @@
  * replaced the whole app with the error screen" — see lib/chunkRecovery.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import ErrorBoundary from '../components/ErrorBoundary';
 import {
-  installChunkRecovery, isBuildStale, isChunkLoadError, reloadForNewBuild, reloadIfBuildIsStale,
+  BUILD_CHECK_TIMEOUT_MS, installChunkRecovery, isBuildStale, isChunkLoadError, reloadForNewBuild, reloadIfBuildIsStale,
   resetChunkRecoveryForTests,
 } from '../lib/chunkRecovery';
 
@@ -138,6 +138,45 @@ describe('isBuildStale', () => {
     const fetched = serverHas(shell(NEWER_BUILD));
     expect(await isBuildStale()).toBe(false);
     expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe('isBuildStale on a weak signal (M37)', () => {
+  it('gives up after a few seconds instead of waiting forever', async () => {
+    vi.useFakeTimers();
+    try {
+      let aborted = false;
+      vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => { aborted = true; reject(new DOMException('Aborted', 'AbortError')); });
+      }));
+      let answer: boolean | undefined;
+      void isBuildStale().then((v) => { answer = v; });
+      await vi.advanceTimersByTimeAsync(BUILD_CHECK_TIMEOUT_MS - 1);
+      expect(answer).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(answer).toBe(false);
+      expect(aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('so the error screen appears, rather than a blank page that never changes', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+      function Throw(): never {
+        throw new TypeError('Importing a module script failed.');
+      }
+      const { container } = render(<ErrorBoundary><Throw /></ErrorBoundary>);
+      expect(container).toBeEmptyDOMElement();
+      await act(async () => { await vi.advanceTimersByTimeAsync(BUILD_CHECK_TIMEOUT_MS); });
+      expect(screen.getByRole('alert')).toHaveTextContent(/didn.t finish loading/i);
+      expect(reload).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

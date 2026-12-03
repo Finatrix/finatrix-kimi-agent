@@ -34,6 +34,15 @@ export function currentPlan(now = new Date()): PlannedReminder[] {
 
 export async function reminderPermission(): Promise<ReminderPermission> {
   if (isNativeApp()) return (await import('../../native/reminders')).reminderPermission();
+  return webReminderPermission();
+}
+
+/**
+ * The browser's answer, which is known at once. Only the apps have to ask
+ * asynchronously; reading it up front lets the dashboard draw its reminder
+ * card in the first frame instead of pushing the page down a moment later.
+ */
+export function webReminderPermission(): ReminderPermission {
   if (typeof Notification === 'undefined') return 'unsupported';
   return Notification.permission === 'default' ? 'prompt' : Notification.permission;
 }

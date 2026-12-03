@@ -4,6 +4,7 @@ import { useInRouterContext } from 'react-router';
 import { useInertOutside } from '../../hooks/useInertOutside';
 import { useAuth } from '../../context/AuthContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useCloseOnBack } from '../../hooks/useCloseOnBack';
 import { useSheetDrag } from '../../hooks/useSheetDrag';
 import { useCurrency } from '../CurrencyContext';
 import { Icon } from './Icon';
@@ -151,6 +152,8 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
   }, []);
 
   useBodyScrollLock(true);
+  // Back closes the panel rather than changing the page behind it (M42).
+  useCloseOnBack(onClose);
 
   // Drop every other account's transcript from this device. A storage write, so
   // it belongs in an effect; the load itself happens during render above.
@@ -175,7 +178,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
     }, 40);
     return () => {
       clearTimeout(t);
-      lastFocused.current?.focus?.();
+      lastFocused.current?.focus?.({ preventScroll: true }); // the page stays where it was
     };
   }, [returnFocus]);
 
@@ -1168,7 +1171,7 @@ const PANEL_STYLES = `
 
 .fx-ai-composer{display:flex;align-items:flex-end;gap:8px;padding:10px 12px;border-top:1px solid var(--hair2);flex-shrink:0;}
 .fx-ai-composer textarea{flex:1;min-height:42px;max-height:140px;resize:none;padding:11px 13px;border-radius:12px;
-  background:var(--fill-04);border:1px solid var(--fill-13);color:var(--ink);font-size:15px;font-family:inherit;
+  background:var(--fill-04);border:1px solid var(--fill-13);color:var(--ink);font-size:max(15px, var(--field-min-fs));font-family:inherit;
   line-height:1.45;outline:none;transition:border-color .2s,background .2s;}
 .fx-ai-composer textarea:focus{border-color:var(--gold);background:var(--fill-06);}
 .fx-ai-composer textarea:disabled{opacity:.6;cursor:not-allowed;}
