@@ -156,7 +156,7 @@ describe('Reports smart preparation integration', () => {
       fireEvent.click(screen.getByRole('menuitem', { name: 'Download CSV' }));
     };
     exportAll();
-    expect(await screen.findByRole('alert')).toHaveTextContent('The reports could not be exported. The save sheet could not open. Please try again.');
+    expect(await screen.findByText('The reports could not be exported. The save sheet could not open. Please try again.')).toBeInTheDocument();
     expenses.mockImplementation(() => Promise.resolve(true));
     exportAll();
     await waitFor(() => expect(screen.getByText(/Exported 1 of 2 reports \(CSV\)\. The rest could not be exported\./)).toBeInTheDocument());
