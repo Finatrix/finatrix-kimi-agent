@@ -154,6 +154,12 @@ export interface FinanceSnapshot {
 
   /** What simply is not in the data, so the assistant can say so precisely. */
   gaps: string[];
+
+  /**
+   * Set only in "Track expenses only" mode (lib/budgetLink.ts, ai/trackOnly.ts):
+   * the budget figures above are zeroed here and left out of what the model sees.
+   */
+  trackingOnly?: true;
 }
 
 const GROUP_NAME = {

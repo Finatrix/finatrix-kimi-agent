@@ -65,6 +65,8 @@ import {
 } from '../lib/expenseAnalytics';
 import { track } from '../../lib/analytics';
 import { WalletDock } from '../ui/WalletDock';
+import { BudgetLinkSwitch } from '../ui/BudgetLinkSwitch';
+import { useBudgetLinked } from '../lib/budgetLink';
 import { ScoreCard, ScoreBadge } from '../ui/ScoreCard';
 import { BankBalanceCard } from '../ui/BankBalanceCard';
 import { PanelCard } from '../ui/PanelCard';
@@ -248,6 +250,8 @@ export default function ExpensePage() {
   }, []);
 
   const budget = useMemo(() => readBudgetMonth(budgetStore, selMonth), [budgetStore, selMonth]);
+  /** Track-only mode hides what is measured against the budget; every figure is still computed. */
+  const linked = useBudgetLinked();
 
   /**
    * Total budget for any month, summed the same way `computeDashboard` sums it:
@@ -1000,6 +1004,8 @@ export default function ExpensePage() {
       dailyAvg: r.daysElapsed > 0 ? total / r.daysElapsed : 0,
       txCount: list.length,
       budget: 0,
+      // Track-only: no empty budget cards in the PDF either.
+      trackOnly: !linked || undefined,
       daysInMonth: r.daysInMonth,
       breakdown: Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({
         label: catLabel(k),
@@ -1047,16 +1053,20 @@ export default function ExpensePage() {
     totalSpent: r.monthlySpent,
     dailyAvg: r.dailyAvg,
     txCount: r.txCount,
-    budget: r.monthlyBudget,
+    // Track-only: the report carries no budget, so it prints none.
+    budget: linked ? r.monthlyBudget : 0,
+    trackOnly: !linked || undefined,
     income: r.income,
     monthlySavings: r.monthlySavings,
     netCashFlow: r.netCashFlow,
-    budgetUsedPct: r.budgetUsedPct,
+    budgetUsedPct: linked ? r.budgetUsedPct : undefined,
     daysInMonth: r.daysInMonth,
     daysRemaining: r.daysRemaining,
-    categoryBudgets: r.categories
-      .filter((c) => c.budget > 0 || c.spent > 0)
-      .map((c) => ({ label: c.l, budget: c.budget, spent: c.spent })),
+    categoryBudgets: linked
+      ? r.categories
+        .filter((c) => c.budget > 0 || c.spent > 0)
+        .map((c) => ({ label: c.l, budget: c.budget, spent: c.spent }))
+      : undefined,
     breakdown: r.categories.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent).map((c) => ({
       label: c.l,
       amount: c.spent,
@@ -1074,8 +1084,12 @@ export default function ExpensePage() {
       <style>{TAB_STYLES}</style>
 
       <PageHead chip="Expense Manager" chipColor="var(--orange)" icon="expense" title="Your money, tracked and understood.">
-        Categories and budgets flow from Budget Builder — log a spend and watch your Needs, Wants and Savings update live. Explore analytics to discover spending patterns.
+        {linked
+          ? 'Categories and budgets flow from Budget Builder — log a spend and watch your Needs, Wants and Savings update live. Explore analytics to discover spending patterns.'
+          : 'Categories come from Budget Builder — log a spend and watch your Needs, Wants and Savings update live. Explore analytics to discover spending patterns.'}
       </PageHead>
+
+      <BudgetLinkSwitch />
 
       {tab !== 'history' && (
         <TravelBar
@@ -1196,6 +1210,7 @@ export default function ExpensePage() {
             panels={panels}
             onFlipPanel={flipPanel}
             score={monthScore}
+            linked={linked}
             validKeys={validKeys}
             todayKey={todayKey}
             onGoToMonth={switchMonth}
@@ -1206,6 +1221,7 @@ export default function ExpensePage() {
             items={items} selMonth={selMonth} catMeta={catMeta}
             cfmt={cfmt} code={code} theme={theme} now={now}
             spendableBudget={r.spendableBudget}
+            linked={linked}
             budgetVals={budget.vals}
             budgetTotalOf={budgetTotalOf}
             budgetValsOf={budgetValsOf}
@@ -1331,7 +1347,7 @@ export default function ExpensePage() {
             { label: 'Month', value: monthLabel(selMonth) },
             { label: 'Entries recorded', value: String(r.txCount) },
             { label: 'Money out, savings included', value: cfmt(r.monthlySpent) },
-            { label: 'Budget for the month', value: r.monthlyBudget > 0 ? cfmt(r.monthlyBudget) : 'Not set' },
+            ...(linked ? [{ label: 'Budget for the month', value: r.monthlyBudget > 0 ? cfmt(r.monthlyBudget) : 'Not set' }] : []),
           ]}
           assumptions={[
             { label: 'Days elapsed', value: `${r.daysElapsed} of ${r.daysInMonth}` },
@@ -1342,7 +1358,9 @@ export default function ExpensePage() {
             <>
               You have logged {r.txCount} {r.txCount === 1 ? 'entry' : 'entries'} totalling{' '}
               {cfmt(r.monthlySpent)} in {monthLabel(selMonth)}
-              {r.monthlyBudget > 0
+              {!linked
+                ? <>.</>
+                : r.monthlyBudget > 0
                 ? <> against a {cfmt(r.monthlyBudget)} plan — {r.budgetUsedPct}% of it, with{' '}
                     {r.isCurrentMonth
                       ? `${r.daysRemaining} ${r.daysRemaining === 1 ? 'day' : 'days'} left to cover`
@@ -1363,7 +1381,7 @@ export default function ExpensePage() {
           categories, so it can never disagree with the month on screen. Wider
           screens dock it beside the +; on a phone it is a button here, at the
           end of the page, so the + is the only control floating over the list. */}
-      <WalletDock items={items} cats={cats} budgetStore={budgetStore} month={selMonth} />
+      {linked && <WalletDock items={items} cats={cats} budgetStore={budgetStore} month={selMonth} />}
 
       {/* Add a spend from anywhere on the page, on any tab — the same sheet as
           the in-page button. Absent only when there is nothing to file a spend
@@ -1413,6 +1431,8 @@ interface OverviewProps {
   onFlipPanel: (key: PanelKey) => void;
   /** How well the month followed the plan. Computed by the page — see lib/score.ts. */
   score: ScoreResult;
+  /** False in "Track expenses only": nothing measured against the budget is shown. */
+  linked: boolean;
   /** Live category keys, for consistent legacy-key resolution. */
   validKeys: ReadonlySet<string>;
   /** Today, `YYYY-MM-DD`. Anything after it is scheduled rather than spent. */
@@ -1426,14 +1446,17 @@ function OverviewTab({
   cfmt, sym, now, catMeta,
   addFromQuickAdd, quickAddAmountLabel, quickSeed, openAdd, openEdit, duplicateTransaction, deleteTransaction,
   bulkDelete, bulkDuplicate, bulkCategory, bulkAddTags, exportTransactions,
-  code, listApi, panels, onFlipPanel, score, validKeys, todayKey, onGoToMonth,
+  code, listApi, panels, onFlipPanel, score, linked, validKeys, todayKey, onGoToMonth,
 }: OverviewProps) {
+  // Track-only passes no budget, so the one budget-pace insight is left out
+  // and every other insight is exactly as before.
+  const insightBudget = linked ? r.spendableBudget : 0;
   const insights = useMemo(
     // `spendableBudget`, never `monthlyBudget`: the pace insight compares it
     // against consumption, and the whole budget includes the savings
     // allocation the ledger's SIP is booked against.
-    () => generateInsights(items, selMonth, r.spendableBudget, catMeta, now),
-    [items, selMonth, r.spendableBudget, catMeta, now]
+    () => generateInsights(items, selMonth, insightBudget, catMeta, now),
+    [items, selMonth, insightBudget, catMeta, now]
   );
 
   const streaks = useMemo(() => computeStreaks(items, now), [items, now]);
@@ -1492,7 +1515,7 @@ function OverviewTab({
           no budget has been used. The figures are identical; only the words
           change, because the words are what make them true. */}
       <div className="dash-grid" style={{ marginBottom: 12 }} data-tour="expenses-kpis">
-        <Kpi v={cfmt(r.monthlyBudget)} l="Monthly budget" />
+        {linked && <Kpi v={cfmt(r.monthlyBudget)} l="Monthly budget" />}
         {/* Spending is a figure, not a warning: it stays in the ink colour
             (an orange "₹0 spent" read as a problem before anything was
             logged). Over budget is the red case, on the card beside it. */}
@@ -1505,7 +1528,13 @@ function OverviewTab({
             ? `${cfmt(r.monthlySpent - r.spendableSpent)} of it saved or invested`
             : undefined}
         />
-        {r.monthlyBudget > 0 ? (
+        {!linked ? (
+          // Track-only: the month's own record in place of the budget cells.
+          <>
+            {!isFutureMonth && <Kpi v={cfmt(r.dailyAvg)} l="Average a day" />}
+            <Kpi v={String(r.txCount)} l={r.txCount === 1 ? 'Entry' : 'Entries'} />
+          </>
+        ) : r.monthlyBudget > 0 ? (
           <Kpi
             v={cfmt(Math.abs(r.remaining))}
             l={r.remaining >= 0 ? (isFutureMonth ? 'Unscheduled budget' : 'Remaining budget') : 'Over budget by'}
@@ -1518,11 +1547,13 @@ function OverviewTab({
             <span className="l">Then see what is left</span>
           </Link>
         )}
-        <Kpi
-          v={r.monthlyBudget > 0 ? `${Math.round(r.budgetUsedPct)}%` : '—'}
-          l={isFutureMonth ? 'Budget committed' : 'Budget used'}
-          color={TONE_COLOR[r.tone]}
-        />
+        {linked && (
+          <Kpi
+            v={r.monthlyBudget > 0 ? `${Math.round(r.budgetUsedPct)}%` : '—'}
+            l={isFutureMonth ? 'Budget committed' : 'Budget used'}
+            color={TONE_COLOR[r.tone]}
+          />
+        )}
       </div>
       {tripShare.length > 0 && (
         <p className="note fx-trip-share" style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '-2px 0 12px' }}>
@@ -1559,7 +1590,7 @@ function OverviewTab({
             note={r.isCurrentMonth ? `of ${r.daysInMonth}, today included` : isFutureMonth ? 'Not started yet' : 'Month complete'}
             accent="var(--blue)"
           />
-          <Metric
+          {linked && <Metric
             label="Daily safe spend"
             value={r.dailySafeSpend != null ? cfmt(r.dailySafeSpend) : '—'}
             note={r.dailySafeSpend == null
@@ -1572,7 +1603,7 @@ function OverviewTab({
                 ? 'Left for today — the last day of the month'
                 : 'Per day, savings excluded'}
             accent={r.spendableRemaining >= 0 ? 'var(--green)' : 'var(--red)'}
-          />
+          />}
           <Metric
             label="Monthly savings"
             value={cfmt(r.monthlySavings)}
@@ -1594,7 +1625,7 @@ function OverviewTab({
 
       {/* How the month is going against the plan — the one figure that answers
           "am I doing well?" without the user having to read six others. */}
-      <PanelCard
+      {linked && <PanelCard
         title="Month score"
         subtitle={`How closely ${monthLabel(selMonth)} followed your plan`}
         on={panels.score}
@@ -1612,7 +1643,7 @@ function OverviewTab({
             score: score.score, grade: score.gradeLabel, summary: score.headline,
           }}
         />
-      </PanelCard>
+      </PanelCard>}
 
       <PanelCard
         title="Bank balance"
@@ -1648,12 +1679,12 @@ function OverviewTab({
         catMeta={catMeta}
         month={selMonth}
         now={now}
-        remainingBudget={r.spendableBudget > 0 ? r.spendableRemaining : null}
+        remainingBudget={linked && r.spendableBudget > 0 ? r.spendableRemaining : null}
         cfmt={cfmt}
       />
 
       {/* Budget warnings — categories at or past 80% */}
-      {r.warnings.length > 0 && (
+      {linked && r.warnings.length > 0 && (
         <WarningsCard warnings={r.warnings} cfmt={cfmt} onSelect={(k) => listApi.current?.focusCategory(k)} />
       )}
 
@@ -1697,14 +1728,14 @@ function OverviewTab({
               <div key={s.section} className="well">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <span style={{ fontSize: 13, fontWeight: 700, color: SECTION_COLOR[s.section] }}>{s.label}</span>
-                  <span className="note">{s.budget > 0 ? `${Math.round((s.spent / s.budget) * 100)}%` : '—'}</span>
+                  {linked && <span className="note">{s.budget > 0 ? `${Math.round((s.spent / s.budget) * 100)}%` : '—'}</span>}
                 </div>
                 <div style={{ fontSize: 18, fontWeight: 700 }}>{cfmt(s.spent)}</div>
-                <div className="note" style={{ marginBottom: 8 }}>of {cfmt(s.budget)}</div>
+                {linked && <div className="note" style={{ marginBottom: 8 }}>of {cfmt(s.budget)}</div>}
                 {/* `aria-valuetext` says what the value is; `aria-label` says
                     what the bar is for. Without the label a screen reader
                     announces three unattributed figures in a row. */}
-                <div
+                {linked && <div
                   className="bar"
                   role="progressbar"
                   aria-label={`${s.label} spending against budget`}
@@ -1714,7 +1745,7 @@ function OverviewTab({
                   aria-valuetext={`${s.label}: ${cfmt(s.spent)} of ${cfmt(s.budget)} — ${TONE_LABEL[tone]}`}
                 >
                   <div className="bar-fill" style={{ width: `${fill}%`, background: TONE_FILL[tone] }} />
-                </div>
+                </div>}
               </div>
             );
           })}
@@ -1732,11 +1763,11 @@ function OverviewTab({
       </PanelCard>
 
       {/* Per-category budget health */}
-      <CategoryBudgetsCard
+      {linked && <CategoryBudgetsCard
         categories={r.categories}
         cfmt={cfmt}
         monthText={monthLabel(selMonth)}
-      />
+      />}
 
       {/* Top categories */}
       <div className="card">
@@ -1784,6 +1815,7 @@ function OverviewTab({
         onBulkCategory={bulkCategory}
         onBulkAddTags={bulkAddTags}
         onExport={exportTransactions}
+        trackOnly={!linked}
       />
     </>
   );
@@ -1794,13 +1826,15 @@ function OverviewTab({
    ═══════════════════════════════════════════════════════════════════════════ */
 
 function AnalyticsTab({
-  items, selMonth, catMeta, cfmt, code, theme, now, spendableBudget, budgetVals, budgetTotalOf,
+  items, selMonth, catMeta, cfmt, code, theme, now, spendableBudget, linked, budgetVals, budgetTotalOf,
   budgetValsOf, onStartLogging,
 }: {
   items: ExpenseItem[]; selMonth: string; catMeta: Map<string, CatMeta>;
   cfmt: (n: number) => string; code: string; theme: string | undefined; now: Date;
   /** The budget meant to be SPENT — savings excluded. See computeMonthForecast. */
   spendableBudget: number;
+  /** False in "Track expenses only": the forecast and timeline leave the budget out. */
+  linked: boolean;
   /** This month's plan per category, so a bill still to land is counted once. */
   budgetVals: Record<string, number>;
   /** Total budget for any month, used by the timeline's 12-month view. */
@@ -1865,7 +1899,7 @@ function AnalyticsTab({
           anything is logged when history can already say what a typical month
           costs — that is exactly when the user is planning the month. */}
       {forecast.isCurrentMonth && (forecast.spentSoFar > 0 || forecast.basis.historyMonths > 0) && (
-        <MonthForecastCard forecast={forecast} spendableBudget={spendableBudget} cfmt={cfmt} />
+        <MonthForecastCard forecast={forecast} spendableBudget={spendableBudget} showBudget={linked} cfmt={cfmt} />
       )}
 
       {(summary.topMerchant || summary.topCategory) && (
@@ -1895,6 +1929,7 @@ function AnalyticsTab({
         theme={theme}
         now={now}
         shape={timelineShape}
+        hideBudget={!linked}
       />
 
       {/* 12-month spending trend */}
@@ -1994,11 +2029,16 @@ function listOfLabels(labels: readonly string[]): string {
  * remaining — listing every part is what makes that claim checkable, and the
  * parts add up to the headline.
  */
-function MonthForecastCard({ forecast: f, spendableBudget, cfmt }: {
+function MonthForecastCard({ forecast: f, spendableBudget, showBudget, cfmt }: {
   forecast: MonthForecast;
   spendableBudget: number;
+  /** False in "Track expenses only": the projection stands without a budget verdict. */
+  showBudget: boolean;
   cfmt: (n: number) => string;
 }) {
+  // The projection is the same either way; only the comparison with the
+  // budget, and the red it turns, belong to a linked tracker.
+  const overBudget = showBudget && f.overBudget;
   const daysLeft = f.daysInMonth - f.daysElapsed;
   const paced = f.variableSoFar - f.oneOffSoFar - f.datedAhead;
   const pct = (w: number) => `${Math.round(w * 100)}%`;
@@ -2011,11 +2051,11 @@ function MonthForecastCard({ forecast: f, spendableBudget, cfmt }: {
     <div className="card" style={{ marginBottom: 14 }} data-tour="expenses-forecast">
       <style>{FORECAST_STYLES}</style>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-        <Icon name="trending" size={16} style={{ color: f.overBudget ? 'var(--red)' : 'var(--gold)' }} />
+        <Icon name="trending" size={16} style={{ color: overBudget ? 'var(--red)' : 'var(--gold)' }} />
         <div style={{ fontSize: 14, fontWeight: 700 }}>Month-end forecast</div>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-.02em', color: f.overBudget ? 'var(--red)' : 'var(--ink)' }}>{cfmt(f.projected)}</span>
+        <span style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-.02em', color: overBudget ? 'var(--red)' : 'var(--ink)' }}>{cfmt(f.projected)}</span>
         <span className="note" style={{ fontSize: 12 }}>
           projected · {cfmt(f.spentSoFar)} spent over {f.daysElapsed} of {f.daysInMonth} days
         </span>
@@ -2060,7 +2100,7 @@ function MonthForecastCard({ forecast: f, spendableBudget, cfmt }: {
           : <>Based on this month&rsquo;s pace alone. With two full months logged, the forecast blends in your usual pace, which makes early-month forecasts much steadier.</>}
       </p>
 
-      {f.vsBudgetPct != null && (
+      {showBudget && f.vsBudgetPct != null && (
         <div style={{ marginTop: 12 }}>
           <div className="bar" style={{ height: 7 }}>
             <div className="bar-fill" style={{ width: `${Math.min(100, f.vsBudgetPct)}%`, background: f.overBudget ? 'var(--red)' : 'var(--green)' }} />

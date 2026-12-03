@@ -27,7 +27,8 @@ export function financialInsights(s: FinanceSnapshot): FinancialInsight[] {
     detail: 'Without recorded income, cash flow and affordability cannot be assessed.',
     next: 'Enter your income in Budget Builder.',
   });
-  if (s.spendableBudget <= 0) insights.push({
+  // Track-only users chose not to budget: no nudge to set one up.
+  if (!s.trackingOnly && s.spendableBudget <= 0) insights.push({
     kind: 'missing', title: 'Set a spending plan',
     detail: 'No budget for needs and wants is recorded. A savings allocation is separate from a spending limit.',
     next: 'Set category budgets in Budget Builder.',

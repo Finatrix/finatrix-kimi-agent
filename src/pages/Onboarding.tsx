@@ -8,6 +8,7 @@ import { Wordmark } from '../components/Wordmark';
 import AppearanceMenu from '../components/AppearanceMenu';
 import { AmountInput } from '../tools/ui/AmountInput';
 import { plainAmount } from '../tools/lib/formula';
+import { budgetLinked, setBudgetLinked } from '../tools/lib/budgetLink';
 
 /**
  * First-run onboarding — a calm, ~60-second setup that POPULATES the dashboard.
@@ -26,6 +27,8 @@ interface Form {
   goalName: string;
   goalTarget: string;
   goalYears: string;
+  /** The Expense Tracker choice, or null while the user has not made one. */
+  linked: boolean | null;
 }
 
 // Through the shared amount grammar (lib/formula): "50,000", "₹1,50,000" and
@@ -35,8 +38,10 @@ const num = (v: string) => {
   return Number.isFinite(n) && n >= 0 && n <= 1e12 ? n : 0;
 };
 
-// Steps: 0 income · 1 emergency contribution · 2 market · 3 goal · 4 done.
-const INPUT_STEPS = 4; // steps that count toward the progress bar
+// Steps: 0 income · 1 emergency contribution · 2 tracker · 3 market · 4 goal · 5 done.
+const INPUT_STEPS = 5; // steps that count toward the progress bar
+const GOAL_STEP = 4;
+const DONE_STEP = 5;
 
 export default function Onboarding() {
   const [step, setStep] = useState(0);
@@ -46,7 +51,7 @@ export default function Onboarding() {
     // run never pairs one country's rules with another country's money.
     return {
       code: store.get('fx_currency', '') || marketFor(market).currency,
-      income: '', savings: '', market, goalName: '', goalTarget: '', goalYears: '10',
+      income: '', savings: '', market, goalName: '', goalTarget: '', goalYears: '10', linked: null,
     };
   });
   const firstFieldRef = useRef<HTMLInputElement>(null);
@@ -72,7 +77,14 @@ export default function Onboarding() {
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
 
   function persist(skipGoal: boolean) {
-    setSavedNotes(seedOnboarding({ ...form, income, savings, goalName: skipGoal ? '' : form.goalName, goalTarget: num(form.goalTarget), goalYears: num(form.goalYears) }));
+    const notes = seedOnboarding({ ...form, income, savings, goalName: skipGoal ? '' : form.goalName, goalTarget: num(form.goalTarget), goalYears: num(form.goalYears) });
+    // Written only when the user picked something different: a skipped step,
+    // or a repeat run on a second device, leaves the synced choice alone.
+    if (form.linked != null && form.linked !== budgetLinked()) {
+      setBudgetLinked(form.linked);
+      if (!form.linked) notes.push('Expense Tracker is set to track expenses only.');
+    }
+    setSavedNotes(notes);
   }
 
   function finish(skipGoal = false) {
@@ -82,7 +94,7 @@ export default function Onboarding() {
     }
     setError('');
     persist(skipGoal);
-    setStep(4);
+    setStep(DONE_STEP);
   }
 
   const savingsPlain = plainAmount(form.savings);
@@ -155,7 +167,7 @@ export default function Onboarding() {
         {/* ── Step 1 · Savings ── */}
         {step === 1 && (
           <section className="fx-onb-step" aria-labelledby="onb-t1">
-            <span className="fx-onb-eyebrow">Step 2 of 4</span>
+            <span className="fx-onb-eyebrow">Step 2 of 5</span>
             <h1 id="onb-t1" tabIndex={-1} ref={headingRef}>What can you set aside for emergencies?</h1>
             <p className="fx-onb-sub">An optional monthly contribution to your emergency savings. This is a budget allocation, not a record of money already saved.</p>
             <label className="fx-onb-field">
@@ -182,20 +194,44 @@ export default function Onboarding() {
           </section>
         )}
 
-        {/* ── Step 2 · Market ── */}
+        {/* ── Step 2 · Expense Tracker ── */}
         {step === 2 && (
+          <section className="fx-onb-step" aria-labelledby="onb-tt">
+            <span className="fx-onb-eyebrow">Step 3 of 5 · optional</span>
+            <h1 id="onb-tt" tabIndex={-1} ref={headingRef}>How should your Expense Tracker work?</h1>
+            <p className="fx-onb-sub">You can change this any time in Expense Tracker.</p>
+            <div className="fx-onb-choices" role="radiogroup" aria-labelledby="onb-tt">
+              {([
+                { linked: true, label: 'Linked to budget', desc: 'See what is left of your plan, category by category.' },
+                { linked: false, label: 'Track expenses only', desc: 'Totals, categories and trends. No budget.' },
+              ] as const).map((o) => {
+                const on = (form.linked ?? budgetLinked()) === o.linked;
+                return (
+                  <label key={o.label} className={`fx-onb-choice${on ? ' is-sel' : ''}`}>
+                    <input type="radio" name="onb-tracker" className="sr-only" checked={on} onChange={() => set({ linked: o.linked })} />
+                    <span className="fx-onb-choice-l">{o.label}</span>
+                    <span className="fx-onb-choice-d">{o.desc}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* ── Step 3 · Market ── */}
+        {step === 3 && (
           <section className="fx-onb-step" aria-labelledby="onb-t2">
-            <span className="fx-onb-eyebrow">Step 3 of 4 · optional</span>
+            <span className="fx-onb-eyebrow">Step 4 of 5 · optional</span>
             <h1 id="onb-t2" tabIndex={-1} ref={headingRef}>Which market should your tools use?</h1>
             <p className="fx-onb-sub">This selects the available instruments, tax assumptions and benchmarks. Choose it separately from display currency. Review the assumptions in each tool.</p>
             <label className="fx-onb-field"><span>Market</span><select className="fx-onb-text" value={form.market} onChange={e => { if (isMarketId(e.target.value)) set({ market: e.target.value }); }}>{MARKET_LIST.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
           </section>
         )}
 
-        {/* ── Step 3 · Goal ── */}
-        {step === 3 && (
+        {/* ── Step 4 · Goal ── */}
+        {step === GOAL_STEP && (
           <section className="fx-onb-step" aria-labelledby="onb-t3">
-            <span className="fx-onb-eyebrow">Step 4 of 4 · optional</span>
+            <span className="fx-onb-eyebrow">Step 5 of 5 · optional</span>
             <h1 id="onb-t3" tabIndex={-1} ref={headingRef}>What are you saving toward?</h1>
             <p className="fx-onb-sub">Name a goal to estimate a monthly contribution. You can compare deadlines in Goal Planner. No investment profile is created during setup.</p>
             <label className="fx-onb-field">
@@ -218,8 +254,8 @@ export default function Onboarding() {
           </section>
         )}
 
-        {/* ── Step 4 · Done ── */}
-        {step === 4 && (
+        {/* ── Step 5 · Done ── */}
+        {step === DONE_STEP && (
           <section className="fx-onb-step fx-onb-done" aria-labelledby="onb-t4">
             <div className="fx-onb-check" aria-hidden="true">
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
@@ -251,7 +287,16 @@ export default function Onboarding() {
           </button>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {step >= 2 && (
-              <button type="button" className="fx-onb-back" onClick={() => (step === 3 ? finish(true) : setStep((s) => s + 1))}>
+              <button
+                type="button"
+                className="fx-onb-back"
+                onClick={() => {
+                  if (step === GOAL_STEP) { finish(true); return; }
+                  // Skipping the tracker question keeps what is set: linked, for someone new.
+                  if (step === 2) set({ linked: null });
+                  setStep((s) => s + 1);
+                }}
+              >
                 Skip
               </button>
             )}
@@ -260,9 +305,9 @@ export default function Onboarding() {
               className="fx-btn-gold fx-onb-next"
               disabled={!canContinue}
               aria-describedby={step < 2 && !canContinue ? 'onb-why' : undefined}
-              onClick={() => (step === 3 ? finish() : setStep((s) => s + 1))}
+              onClick={() => (step === GOAL_STEP ? finish() : setStep((s) => s + 1))}
             >
-              {step === 3 ? 'Finish' : 'Continue'}
+              {step === GOAL_STEP ? 'Finish' : 'Continue'}
             </button>
           </div>
         </nav>
@@ -320,6 +365,7 @@ function OnbStyles() {
       @media (hover: hover) and (pointer: fine) {
       .fx-onb-choice:hover { border-color: var(--btn-ghost-border-hover); transform: translateY(-1px); } }
       .fx-onb-choice.is-sel { border-color: hsl(var(--accent)); background: var(--accent-bg); box-shadow: 0 0 0 3px rgba(212,175,55,.12); }
+      .fx-onb-choice:focus-within { outline: 2px solid hsl(var(--accent)); outline-offset: 2px; }
       .fx-onb-choice-l { font-size: 15.5px; font-weight: 650; color: var(--ink); }
       .fx-onb-choice-d { font-size: 13px; color: var(--ink-2); }
 

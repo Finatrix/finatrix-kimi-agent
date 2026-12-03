@@ -87,6 +87,8 @@ export function meetsNeeds(needs: readonly TourNeed[] | undefined, env: TourEnv)
       case 'noData': return !env.hasData;
       case 'wide': return env.wide;
       case 'narrow': return !env.wide;
+      case 'budgetLinked': return !env.trackOnly;
+      case 'trackOnly': return !!env.trackOnly;
       default: return false;
     }
   });

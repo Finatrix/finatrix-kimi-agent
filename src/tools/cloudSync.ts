@@ -2,7 +2,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { runRemoteApply, store } from './lib/storage';
 import { TOMBSTONE_KEY } from './lib/expenseTombstones';
 import { clearPhotos } from '../lib/billPhotos';
-import { mergeCloudBlob, SPLIT_ENTRIES_KEY, SPLIT_PEOPLE_KEY, TRIPS_KEY } from './lib/syncMerge';
+import { BUDGET_LINK_KEY, mergeCloudBlob, SPLIT_ENTRIES_KEY, SPLIT_PEOPLE_KEY, TRIPS_KEY } from './lib/syncMerge';
 import { fitsCloudRow } from './cloudSyncLimit';
 
 /**
@@ -77,6 +77,10 @@ export const SYNC_KEYS = [
   // id like trips, deletions kept as `deletedAt` records.
   SPLIT_PEOPLE_KEY,
   SPLIT_ENTRIES_KEY,
+  // Expense Tracker: linked to the budget, or tracking expenses only
+  // (lib/budgetLink.ts). How someone runs their money, so it travels; the later
+  // choice wins a merge (`mergeBudgetLink` in lib/syncMerge.ts).
+  BUDGET_LINK_KEY,
 ];
 /**
  * Sensitive statement drafts stay on this device but belong to its account.

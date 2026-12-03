@@ -17,11 +17,13 @@ import { assessConfidence, confidenceInstruction, type Confidence } from './conf
 import { buildSnapshot, type FinanceSnapshot, type SnapshotInput } from './context';
 import { describeFocus, type AiFocus } from './focus';
 import { buildFocusDetail } from './focusData';
+import { focusWithoutBudget, withoutBudget } from './trackOnly';
+import { budgetLinked } from '../lib/budgetLink';
 import {
   chartIsGrounded, checkAnswer, collectFigures, highlightIsGrounded, type GroundingReport,
 } from './grounding';
 import {
-  SYSTEM_PROMPT, buildUserMessage, sanitizeQuestion, MONTHLY_REVIEW_QUESTION,
+  SYSTEM_PROMPT, buildUserMessage, sanitizeQuestion, MONTHLY_REVIEW_QUESTION, MONTHLY_REVIEW_QUESTION_TRACK_ONLY,
 } from './prompts';
 import { parseAiAnswer, type AiAnswer } from './validate';
 
@@ -109,9 +111,12 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
     return { ok: false, message: 'Ask a question about your budget or spending.', retryable: false };
   }
 
+  // "Track expenses only": the same snapshot, with the budget taken out of it.
+  const linked = budgetLinked();
   let snapshot: FinanceSnapshot;
   try {
     snapshot = buildSnapshot(opts);
+    if (!linked) snapshot = withoutBudget(snapshot);
   } catch {
     return {
       ok: false,
@@ -133,6 +138,7 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
   if (opts.focus) {
     try {
       focusDetail = buildFocusDetail(opts.focus, opts);
+      if (!linked) focusDetail = focusWithoutBudget(focusDetail as ReturnType<typeof buildFocusDetail>);
     } catch {
       focusDetail = null;
     }
@@ -143,7 +149,7 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
     model: CHAT_MODEL,
     system: SYSTEM_PROMPT,
     user: buildUserMessage(snapshot, question, opts.history ?? [], {
-      focusSubject: opts.focus ? describeFocus(opts.focus).title : undefined,
+      focusSubject: opts.focus ? describeFocus(opts.focus, linked).title : undefined,
       focusDetail,
       confidenceInstruction: confidenceInstruction(confidence),
     }),
@@ -202,7 +208,8 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
 export function askForMonthlyReview(opts: Omit<AskOptions, 'question'>): Promise<AskResult> {
   // No history: the review is a standalone document, and replaying chat into it
   // makes the same month produce a different report each time.
-  return ask({ ...opts, question: MONTHLY_REVIEW_QUESTION, history: [] });
+  const question = budgetLinked() ? MONTHLY_REVIEW_QUESTION : MONTHLY_REVIEW_QUESTION_TRACK_ONLY;
+  return ask({ ...opts, question, history: [] });
 }
 
 /**

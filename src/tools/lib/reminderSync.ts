@@ -29,6 +29,7 @@ export function currentPlan(now = new Date()): PlannedReminder[] {
     radar: radar.events,
     warranties: warrantyEvents(loadLocker(), ymdLocal(now)),
     overspent: snap.netCashflow != null && snap.netCashflow < 0,
+    budgetLinked: snap.budgetLinked,
   });
 }
 

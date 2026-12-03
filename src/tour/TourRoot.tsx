@@ -5,6 +5,7 @@ import { haptic as fireHaptic, type Haptic } from '../lib/haptics';
 import { isNativeApp } from '../native/platform';
 import { useOptionalCurrency } from '../tools/CurrencyContext';
 import { hasAnyData } from '../tools/lib/settings';
+import { budgetLinked } from '../tools/lib/budgetLink';
 import { money } from '../walkthrough/examples';
 import { usePageVisible, useReducedMotion } from '../walkthrough/motion';
 import { CHAPTERS, chapterById, chapterForPath } from './chapters';
@@ -120,6 +121,7 @@ export default function TourRoot({ request, onClose, chapters = CHAPTERS }: Prop
       signedIn: !!user,
       hasData: data,
       wide: typeof window !== 'undefined' && window.innerWidth >= 768,
+      trackOnly: !budgetLinked(),
     };
     // Re-read per chapter: a chapter later in the tour may follow one where
     // the person saved something.

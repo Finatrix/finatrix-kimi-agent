@@ -60,7 +60,8 @@ export function buildNotifications(now = new Date()): FinNotification[] {
       icon: 'warn', href: '/tools/budget', weight: 100,
     });
   }
-  if ((snap.savingsRatePct ?? 0) >= 20) {
+  // The planned savings rate is a Budget Builder figure: not for track-only.
+  if (snap.budgetLinked && (snap.savingsRatePct ?? 0) >= 20) {
     out.push({
       id: `savings-strong-${cm}`, tone: 'ok',
       title: 'Strong savings rate',

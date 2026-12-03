@@ -6,6 +6,7 @@ import { currentMonth, monthLabel, prevMonth } from '../lib/month';
 import { loadExpenses } from '../lib/expense';
 import { loadCatViewFor } from '../lib/budgetCatsMonth';
 import type { BudgetStore } from '../lib/budget';
+import { useBudgetLinked } from '../lib/budgetLink';
 import { emergencyPlan, loadPlanning, monthlyReview, recurringKey, recurringPayments, savePlanning, PLANNING_KEY, type PlanningState } from '../lib/planning';
 import { ymdLocal } from '../../lib/date';
 import { useAskAi } from './AiAssistant';
@@ -45,6 +46,7 @@ export default function DashboardPlanning() {
 
 function PlanningWorkspace({ currency }: { currency: string }) {
   const { cfmt, sym } = useCurrency();
+  const linked = useBudgetLinked();
   const [month, setMonth] = useState(() => prevMonth(currentMonth()));
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState(() => loadPlanning(currency));
@@ -93,7 +95,7 @@ function PlanningWorkspace({ currency }: { currency: string }) {
           <dl className="fx-plan-stats">
             <div><dt>Recorded spending</dt><dd>{cfmt(review.consumedTotal)}</dd></div>
             <div><dt>Savings, investments & transfers</dt><dd>{cfmt(review.setAsideTotal)}</dd></div>
-            <div><dt>Income in your budget</dt><dd>{review.plannedIncome === null ? 'Not entered' : cfmt(review.plannedIncome)}</dd></div>
+            <div><dt>{linked ? 'Income in your budget' : 'Income'}</dt><dd>{review.plannedIncome === null ? 'Not entered' : cfmt(review.plannedIncome)}</dd></div>
           </dl>
           <p>{review.difference === null ? 'Add entries for the previous month to compare spending.' : `${cfmt(Math.abs(review.difference))} ${review.difference >= 0 ? 'more' : 'less'} spending than ${monthLabel(prevMonth(month))}. This compares recorded totals, not equal days of the month.`}</p>
         </> : <p className="fx-plan-note">No payments recorded for {monthLabel(month)}. <Link to="/tools/expenses">Add or import your expenses</Link> to build a review.</p>}
