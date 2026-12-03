@@ -1,7 +1,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import {
-  currentMembers, loadOutbox, memberName, newRowId, normalizeBudget, normalizeExpense, normalizeMember, normalizeSettlement, saveGroupsCache, saveOutbox,
+  currentMembers, loadOutbox, memberName, newRowId, normalizeBudget, normalizeExpense, normalizeMember, normalizeSettlement, outboxSubject, saveGroupsCache, saveOutbox,
   type GroupBudgetRow, type GroupChoice, type GroupExpenseRow, type GroupMemberRow, type GroupRow, type GroupSettlementRow,
   type GroupType, type NewGroupExpense, type NewGroupSettlement, type OutboxOp,
 } from './groups';
@@ -262,18 +262,53 @@ export async function fetchGroupMembers(groupId: string): Promise<GroupMemberRow
  * - Edits and deletes are plain updates of named columns, safe to resend.
  * - Budgets are an upsert on (group, month, category), safe to resend.
  *
- * A network failure leaves the op queued. A refusal from the database (the
- * person left the group, a limit) can never succeed, so the op is dropped and
- * reported.
+ * Only a specific, permanent refusal from the database (bad data, a broken
+ * rule, no longer a member) stops a change being sent: it is kept on this
+ * phone, marked refused and reported, and the person decides whether to send
+ * it again or remove it. Anything else (no connection, an expired sign-in, a
+ * busy server, an error we don't recognise) keeps the queue as it is, in
+ * order, and tries again later.
  */
-export type FlushResult = { sent: number; dropped: OutboxOp[]; waiting: number };
+export type FlushResult = { sent: number; refused: OutboxOp[]; waiting: number };
+
+type SendResult = { error: { code?: string; message?: string } | null; status?: number };
+
+/** Postgres refusals that sending again can never fix: bad data, a broken constraint, no permission, a rule. */
+const PERMANENT_CODES = /^(22|23)[0-9A-Z]{3}$|^42501$|^P0001$/;
+
+/** Did the server refuse this change for good? Anything unsure counts as "try again later". */
+export function isPermanentRefusal(result: SendResult): boolean {
+  const code = result.error?.code;
+  if (!code || !PERMANENT_CODES.test(code)) return false;
+  const status = result.status ?? 400;
+  // 401: the sign-in lapsed, which Postgres also reports as a permission error.
+  return status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+}
+
+const RETRY_FIRST_MS = 15_000;
+const RETRY_MAX_MS = 5 * 60_000;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let retryDelay = RETRY_FIRST_MS;
+
+/** A pass stopped on a passing problem: try again on a growing delay, as well as on the usual triggers. */
+function retryLater() {
+  if (retryTimer) return;
+  retryTimer = setTimeout(() => { retryTimer = undefined; void flushGroupOutbox(); }, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
+}
+
+/** Stop the timed retry (signing out, and tests). */
+export function cancelGroupOutboxRetry(): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = undefined;
+  retryDelay = RETRY_FIRST_MS;
+}
 
 let inflight: Promise<FlushResult> | null = null;
+/** Something was queued while a pass was running: run another before settling. */
+let again = false;
 
-const isNetworkError = (error: { code?: string; message?: string } | null) =>
-  !!error && (!error.code || /fetch|network|load failed|timeout/i.test(error.message ?? ''));
-
-async function sendOp(op: OutboxOp) {
+async function sendOp(op: OutboxOp): Promise<SendResult> {
   if (op.op === 'expense.add') {
     return supabase.from('group_expenses').upsert(op.row, { onConflict: 'id', ignoreDuplicates: true });
   }
@@ -289,31 +324,74 @@ async function sendOp(op: OutboxOp) {
   return supabase.from('group_budgets').upsert(op.rows, { onConflict: 'group_id,month,category' });
 }
 
-export function flushGroupOutbox(): Promise<FlushResult> {
-  if (inflight) return inflight;
-  inflight = (async () => {
-    const uid = await currentUid();
-    let sent = 0;
-    const dropped: OutboxOp[] = [];
-    if (!uid || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-      return { sent, dropped, waiting: loadOutbox().length };
+/** Mark one queued change refused, re-reading so a change queued meanwhile is kept. */
+function markRefused(key: string, refused: NonNullable<OutboxOp['refused']>) {
+  saveOutbox(loadOutbox().map((x) => (x.key === key ? { ...x, refused } : x)));
+}
+
+/** One pass over the queue. 'stopped' means a passing problem cut it short. */
+async function flushOnce(total: FlushResult): Promise<{ uid: string | null; outcome: 'done' | 'stopped' | 'skipped' }> {
+  const uid = await currentUid();
+  if (!uid || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { uid, outcome: 'skipped' };
+  const queue = loadOutbox().filter((op) => op.uid === uid);
+  // A change to something already refused waits with it, never on its own.
+  const held = new Map(queue.filter((op) => op.refused).map((op) => [outboxSubject(op), op.refused!]));
+  for (const op of queue) {
+    if (op.refused) continue;
+    const heldBy = held.get(outboxSubject(op));
+    if (heldBy) {
+      markRefused(op.key, heldBy);
+      total.refused.push({ ...op, refused: heldBy });
+      continue;
     }
-    for (const op of loadOutbox()) {
-      if (op.uid !== uid) continue;
-      let result: { error: { code?: string; message?: string } | null };
-      try {
-        result = await sendOp(op);
-      } catch (e) {
-        result = { error: { message: e instanceof Error ? e.message : 'network' } };
-      }
-      if (result.error && isNetworkError(result.error)) break;
+    let result: SendResult;
+    try {
+      result = await sendOp(op);
+    } catch (e) {
+      result = { error: { message: e instanceof Error ? e.message : 'network' }, status: 0 };
+    }
+    if (!result.error) {
       // Re-read: another tab or a new add may have changed the queue meanwhile.
       saveOutbox(loadOutbox().filter((x) => x.key !== op.key));
-      if (result.error) dropped.push(op);
-      else sent += 1;
+      total.sent += 1;
+      continue;
     }
-    return { sent, dropped, waiting: loadOutbox().filter((x) => x.uid === uid).length };
-  })().finally(() => { inflight = null; });
+    // Keep it, and everything after it, in order, for the next try.
+    if (!isPermanentRefusal(result)) return { uid, outcome: 'stopped' };
+    const refused = { at: new Date().toISOString(), code: result.error.code ?? '', message: result.error.message ?? '' };
+    markRefused(op.key, refused);
+    held.set(outboxSubject(op), refused);
+    total.refused.push({ ...op, refused });
+  }
+  return { uid, outcome: 'done' };
+}
+
+export function flushGroupOutbox(): Promise<FlushResult> {
+  if (inflight) {
+    // A change queued while a pass runs was not in that pass's list.
+    again = true;
+    return inflight;
+  }
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = undefined;
+  const total: FlushResult = { sent: 0, refused: [], waiting: 0 };
+  inflight = (async () => {
+    try {
+      let pass: Awaited<ReturnType<typeof flushOnce>>;
+      do {
+        again = false;
+        pass = await flushOnce(total);
+      } while (again && pass.outcome === 'done');
+      // Nothing awaits between the last look at `again` and clearing `inflight`
+      // below, so a change queued from here on starts a pass of its own.
+      if (pass.outcome === 'stopped') retryLater();
+      else if (pass.outcome === 'done') retryDelay = RETRY_FIRST_MS;
+      total.waiting = pass.uid ? loadOutbox().filter((x) => x.uid === pass.uid && !x.refused).length : loadOutbox().length;
+      return total;
+    } finally {
+      inflight = null;
+    }
+  })();
   return inflight;
 }
 

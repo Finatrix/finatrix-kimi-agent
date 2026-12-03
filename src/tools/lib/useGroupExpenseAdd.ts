@@ -7,11 +7,16 @@ import type { GroupEntry } from '../ui/TransactionModal';
 
 type Notify = (message: string, kind?: 'info' | 'error' | 'ok') => void;
 
-/** Say once what the queue could never send (the person left the group, a limit). */
-export function reportDropped(result: FlushResult, notify: Notify): void {
-  if (result.dropped.length === 0) return;
-  const n = result.dropped.length;
-  notify(`${n === 1 ? 'A group change' : `${n} group changes`} couldn't be saved: the group refused ${n === 1 ? 'it' : 'them'}. Are you still a member?`, 'error');
+/**
+ * Say once what a group refused for good (the person left it, a rule). The
+ * change is not lost: it stays on this phone, listed under Groups.
+ */
+export function reportRefused(result: FlushResult, notify: Notify): void {
+  const n = result.refused.length;
+  if (n === 0) return;
+  notify(n === 1
+    ? 'A group refused one of your changes, so it wasn’t shared. It’s kept on this phone: open Groups to try again or remove it.'
+    : `A group refused ${n} of your changes, so they weren’t shared. They’re kept on this phone: open Groups to try again or remove them.`, 'error');
 }
 
 /**
@@ -30,7 +35,7 @@ export function useGroupExpenseAdd(notify: Notify): {
     let live = true;
     const flush = () => void import('./groupsApi')
       .then((api) => api.flushGroupOutbox())
-      .then((result) => { if (live) reportDropped(result, notify); })
+      .then((result) => { if (live) reportRefused(result, notify); })
       .catch(() => {});
     const catchUp = () => void import('./groupShareSync').then((m) => m.catchUpGroupShares()).catch(() => {});
     flush();

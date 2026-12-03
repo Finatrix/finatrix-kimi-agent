@@ -14,6 +14,7 @@ import { JoinSheet } from '../ui/groups/JoinSheet';
 import { InviteSheet } from '../ui/groups/InviteSheet';
 import { GroupDetail } from '../ui/groups/GroupDetail';
 import { PushCard } from '../ui/groups/PushCard';
+import { UnsentGroupChanges } from '../ui/groups/UnsentGroupChanges';
 import '../ui/groups/groups.css';
 
 function accountName(meta: Record<string, unknown> | undefined): string {
@@ -126,6 +127,8 @@ export default function GroupsPage() {
   return (
     <div className="fx-page">
       {!open && head}
+
+      {user && <UnsentGroupChanges uid={user.id} groupId={open?.id} groups={groups} currency={currency} />}
 
       {open ? (
         <GroupDetail key={open.id} choice={open} onBack={() => go(null)} onChanged={() => void refresh()}
