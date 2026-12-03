@@ -218,18 +218,19 @@ export function sanitizeQuestion(raw: string): string {
  * The monthly review is a fixed brief rather than a free question, so the same
  * request always produces the same sections in the same order.
  */
+// The whole brief must fit MAX_QUESTION_CHARS or sanitizeQuestion cuts its tail.
 const MONTHLY_REVIEW_PARTS = [
   'Write my monthly financial review for the month in the data.',
   'headline: the month in one sentence.',
-  'highlights: income, spending on needs and wants, money set aside, and net cash flow — whichever exist in the data.',
-  'chart: a bar chart of the largest spending categories.',
-  'answer: these level-3 markdown headings, in this order, each with two to four short bullets and never a paragraph, omitting any section the data cannot support:',
-  'Budget adherence (how the plan held up, and which categories broke it),',
+  'highlights: income, needs and wants spending, money set aside and net cash flow, whichever the data has.',
+  'chart: a bar chart of the top spending categories.',
+  'answer: these level-3 markdown headings in order, each with 2-4 short bullets, never a paragraph, omitting any section the data cannot support:',
+  'Budget adherence (how the plan held up, what broke it),',
   'Biggest expense and biggest category,',
   'Compared with last month,',
   'What went well,',
   'Where to improve,',
-  'What to do next month (two or three concrete, specific actions).',
+  'What to do next month (2-3 concrete actions).',
 ];
 export const MONTHLY_REVIEW_QUESTION = MONTHLY_REVIEW_PARTS.join(' ');
 /** The same review in "Track expenses only" (lib/budgetLink.ts): there is no plan to have held to. */
