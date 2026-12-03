@@ -200,6 +200,33 @@ export function forgetKey(prefs: CatPrefs, k: string): CatPrefs {
   };
 }
 
+/**
+ * Put `k` back into `list` where it stood in `before`: just after the nearest
+ * key that preceded it and is still present, or first when none is. Anything
+ * that changed in between keeps its new order. Returns `list` when `k` was not
+ * in `before` or is already back.
+ */
+export function reinsertKey(list: string[], before: readonly string[], k: string): string[] {
+  const at = before.indexOf(k);
+  if (at < 0 || list.includes(k)) return list;
+  const prev = before.slice(0, at).reverse().find((x) => list.includes(x));
+  const i = prev === undefined ? 0 : list.indexOf(prev) + 1;
+  return [...list.slice(0, i), k, ...list.slice(i)];
+}
+
+/** Undo `forgetKey` for one key: its order, hidden and archived entries from `before`. */
+export function restoreKey(prefs: CatPrefs, before: CatPrefs, k: string): CatPrefs {
+  return {
+    order: {
+      needs: reinsertKey(prefs.order.needs, before.order.needs, k),
+      wants: reinsertKey(prefs.order.wants, before.order.wants, k),
+      save: reinsertKey(prefs.order.save, before.order.save, k),
+    },
+    hidden: reinsertKey(prefs.hidden, before.hidden, k),
+    archived: reinsertKey(prefs.archived, before.archived, k),
+  };
+}
+
 /* ══════════════════════════════════════════════════════════════════════════
    Income sources
    ══════════════════════════════════════════════════════════════════════════ */

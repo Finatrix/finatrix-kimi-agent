@@ -108,6 +108,8 @@ describe('a category removed for one month', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Organise' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Hide Gym' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Delete Gym' }));
+    // Asks first (M13); the confirm button carries the same name.
+    fireEvent.click(within(card).getByRole('button', { name: 'Delete Gym' }));
 
     expect(screen.queryByDisplayValue('Gym')).toBeNull();
     expect(monthStore()[CM].cats.needs).toEqual([]);

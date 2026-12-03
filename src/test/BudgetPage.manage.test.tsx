@@ -135,6 +135,8 @@ describe('category management', () => {
     expect(prefs().hidden).toHaveLength(1);
 
     fireEvent.click(within(card).getByRole('button', { name: 'Delete Gym' }));
+    // Asks first (M13); the confirm button carries the same name.
+    fireEvent.click(within(card).getByRole('button', { name: 'Delete Gym' }));
     expect(screen.queryByDisplayValue('Gym')).toBeNull();
     expect(prefs().hidden).toEqual([]);
   });

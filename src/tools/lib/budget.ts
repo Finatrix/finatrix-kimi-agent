@@ -140,6 +140,22 @@ function catResult(total: number, limit: number): CatResult {
 }
 
 /**
+ * The three split percentages exactly as `computeBudget` reads them: a blank
+ * or zero share falls back to its 50 / 30 / 20 default, and each is held to
+ * 0–100. Exported so a caller can check the split (Budget Builder refuses to
+ * save one over 100%) against the same numbers the calculation uses.
+ */
+export function readSplit(
+  needsRaw: string | number, wantsRaw: string | number, saveRaw: string | number,
+): { nPct: number; wPct: number; sPct: number } {
+  return {
+    nPct: Math.min(100, Math.max(0, numify(needsRaw) || 50)),
+    wPct: Math.min(100, Math.max(0, numify(wantsRaw) || 30)),
+    sPct: Math.min(100, Math.max(0, numify(saveRaw) || 20)),
+  };
+}
+
+/**
  * Verbatim port of the numeric core of bbUpdate() + bbCat(). `cats` lets the
  * section sums include user-created custom categories; the arithmetic is
  * unchanged (sum over the section's category keys), so parity holds.
@@ -147,9 +163,7 @@ function catResult(total: number, limit: number): CatResult {
 export function computeBudget(input: BudgetInput, cats: SectionedCats = BUILTIN_CATS): BudgetResult {
   const { vals } = input;
   const income = numify(input.incomeRaw);
-  const nPct = Math.min(100, Math.max(0, numify(input.needsRaw) || 50));
-  const wPct = Math.min(100, Math.max(0, numify(input.wantsRaw) || 30));
-  const sPct = Math.min(100, Math.max(0, numify(input.saveRaw) || 20));
+  const { nPct, wPct, sPct } = readSplit(input.needsRaw, input.wantsRaw, input.saveRaw);
   const splitWarn = nPct + wPct + sPct !== 100;
 
   const nL = (income * nPct) / 100;

@@ -53,13 +53,20 @@ function clip(s: string, max: number): string {
 /* ────────────────────────── Budget ────────────────────────── */
 export interface BudgetExportRow { group: string; label: string; amount: number }
 export interface BudgetIncomeRow { label: string; amount: number }
+/**
+ * One section of the plan. `allocated` is what the categories were budgeted;
+ * `actual` is what was logged in the Expense Tracker that month. The CSV and
+ * Excel "Actual" column used to print the allocation, so an export said you
+ * had spent exactly what you planned (m53).
+ */
+export interface BudgetExportSection { pct: number; limit: number; allocated: number; actual: number }
 export interface BudgetExport {
   monthLabel: string;
   currency: string;
   income: number;
-  needs: { pct: number; limit: number; actual: number };
-  wants: { pct: number; limit: number; actual: number };
-  save: { pct: number; limit: number; actual: number };
+  needs: BudgetExportSection;
+  wants: BudgetExportSection;
+  save: BudgetExportSection;
   rows: BudgetExportRow[];
   spent: number;
   free: number;
@@ -71,20 +78,33 @@ export interface BudgetExport {
   incomeRows?: BudgetIncomeRow[];
 }
 
+/**
+ * The summary table shared by CSV and Excel. "Allocated" is the plan and
+ * "Actual" is the month's logged spending — two different numbers, in two
+ * columns, under the names that say which is which.
+ */
+function summaryRows(b: BudgetExport, fmtMoney: (n: number) => string): (string | number)[][] {
+  const section = (label: string, s: BudgetExportSection) =>
+    [label, `${s.pct}%`, fmtMoney(s.limit), fmtMoney(s.allocated), fmtMoney(s.actual)];
+  return [
+    ['Summary', 'Percent', 'Limit', 'Allocated', 'Actual'],
+    ['Income', '', '', fmtMoney(b.income), ''],
+    section('Needs', b.needs),
+    section('Wants', b.wants),
+    section('Savings', b.save),
+    ['Allocated', `${b.allocatedPct}%`, '', fmtMoney(b.spent), fmtMoney(b.needs.actual + b.wants.actual + b.save.actual)],
+    [b.pos ? 'Unallocated' : 'Over budget by', '', '', fmtMoney(Math.abs(b.free)), ''],
+    ['Planned savings rate', `${b.savePct}%`, '', '', ''],
+  ];
+}
+
 function budgetMatrix(b: BudgetExport): (string | number)[][] {
   const fmtMoney = (n: number) => cfmt(n, b.currency);
   const head: (string | number)[][] = [
     ['FinatriX — Budget Builder'],
     [`Month: ${b.monthLabel}`, `Currency: ${b.currency}`, `Generated: ${stamp()}`],
     [],
-    ['Summary', 'Percent', 'Limit', 'Actual'],
-    ['Income', '', '', fmtMoney(b.income)],
-    [`Needs`, `${b.needs.pct}%`, fmtMoney(b.needs.limit), fmtMoney(b.needs.actual)],
-    [`Wants`, `${b.wants.pct}%`, fmtMoney(b.wants.limit), fmtMoney(b.wants.actual)],
-    [`Savings`, `${b.save.pct}%`, fmtMoney(b.save.limit), fmtMoney(b.save.actual)],
-    ['Allocated', `${b.allocatedPct}%`, '', fmtMoney(b.spent)],
-    [b.pos ? 'Unallocated' : 'Over budget by', '', '', fmtMoney(Math.abs(b.free))],
-    ['Actual savings rate', `${b.savePct}%`, '', ''],
+    ...summaryRows(b, fmtMoney),
   ];
   if (b.incomeRows?.length) {
     head.push([], ['Income source', 'Amount'], ...b.incomeRows.map((r) => [r.label, r.amount]));
@@ -110,16 +130,9 @@ export async function exportBudgetXlsx(b: BudgetExport) {
     [`Currency: ${b.currency}`],
     [`Generated: ${stamp()}`],
     [],
-    ['Item', 'Percent', 'Limit', 'Actual'],
-    ['Income', '', '', fmtMoney(b.income)],
-    ['Needs', `${b.needs.pct}%`, fmtMoney(b.needs.limit), fmtMoney(b.needs.actual)],
-    ['Wants', `${b.wants.pct}%`, fmtMoney(b.wants.limit), fmtMoney(b.wants.actual)],
-    ['Savings', `${b.save.pct}%`, fmtMoney(b.save.limit), fmtMoney(b.save.actual)],
-    ['Allocated', `${b.allocatedPct}%`, '', fmtMoney(b.spent)],
-    [b.pos ? 'Unallocated' : 'Over budget by', '', '', fmtMoney(Math.abs(b.free))],
-    ['Actual savings rate', `${b.savePct}%`, '', ''],
+    ...summaryRows(b, fmtMoney),
   ]);
-  summary['!cols'] = [{ wch: 22 }, { wch: 10 }, { wch: 16 }, { wch: 16 }];
+  summary['!cols'] = [{ wch: 22 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 16 }];
   XLSX.utils.book_append_sheet(wb, summary, 'Summary');
 
   if (b.incomeRows?.length) {
@@ -161,9 +174,9 @@ export async function exportBudgetPdf(b: BudgetExport) {
       note: b.pos ? 'Still to assign' : 'Trim to rebalance',
       accent: b.pos ? TONE_RGB.safe : TONE_RGB.over,
     },
-    { label: 'Needs', value: m(b.needs.actual), note: `of ${m(b.needs.limit)} · ${b.needs.pct}%`, accent: TONE_RGB.complete },
-    { label: 'Wants', value: m(b.wants.actual), note: `of ${m(b.wants.limit)} · ${b.wants.pct}%`, accent: TONE_RGB.warn },
-    { label: 'Savings', value: m(b.save.actual), note: `${b.savePct}% actual savings rate`, accent: TONE_RGB.safe },
+    { label: 'Needs', value: m(b.needs.allocated), note: `of ${m(b.needs.limit)} · ${b.needs.pct}%`, accent: TONE_RGB.complete },
+    { label: 'Wants', value: m(b.wants.allocated), note: `of ${m(b.wants.limit)} · ${b.wants.pct}%`, accent: TONE_RGB.warn },
+    { label: 'Savings', value: m(b.save.allocated), note: `${b.savePct}% actual savings rate`, accent: TONE_RGB.safe },
   ]);
 
   /* 50/30/20 split bar */
@@ -190,9 +203,9 @@ export async function exportBudgetPdf(b: BudgetExport) {
     head: [['Item', 'Percent', 'Limit', 'Allocated']],
     body: [
       ['Income', '', '', m(b.income)],
-      ['Needs', `${b.needs.pct}%`, m(b.needs.limit), m(b.needs.actual)],
-      ['Wants', `${b.wants.pct}%`, m(b.wants.limit), m(b.wants.actual)],
-      ['Savings', `${b.save.pct}%`, m(b.save.limit), m(b.save.actual)],
+      ['Needs', `${b.needs.pct}%`, m(b.needs.limit), m(b.needs.allocated)],
+      ['Wants', `${b.wants.pct}%`, m(b.wants.limit), m(b.wants.allocated)],
+      ['Savings', `${b.save.pct}%`, m(b.save.limit), m(b.save.allocated)],
       ['Total allocated', `${b.allocatedPct}%`, '', m(b.spent)],
       [b.pos ? 'Unallocated' : 'Over budget by', '', '', m(Math.abs(b.free))],
     ],

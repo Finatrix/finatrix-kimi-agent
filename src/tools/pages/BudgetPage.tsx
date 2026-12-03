@@ -13,15 +13,17 @@ import { DragHandle, MoveButtons } from '../ui/reorder';
 import { MoneyField, PercentField } from '../ui/MoneyField';
 import { useReorder } from '../../hooks/useReorder';
 import { exportBudgetCsv, exportBudgetXlsx, exportBudgetPdf, type BudgetExport } from '../lib/exporters';
+import { sectionActuals } from '../lib/reports';
+import { roundToTotal } from '../lib/format';
 import {
-  computeBudget, mergedCats, newCustomCatKey,
+  computeBudget, mergedCats, newCustomCatKey, readSplit,
   cloneMonthData, emptyMonthData,
   type BudgetVals, type BudgetStore, type BudgetCat, type CatResult, type CatKey, type CustomCats,
 } from '../lib/budget';
 import {
   applyCatPrefs, applyIncomeConfig, loadIncome, saveIncome,
   newIncomeKey, orderSection, reorderSubset, seedIncomeAmounts, toggleKey, totalIncome,
-  withSectionOrder, forgetKey,
+  withSectionOrder, forgetKey, restoreKey, reinsertKey,
   type CatPrefs, type IncomeConfig, type IncomeSource,
 } from '../lib/budgetCats';
 import {
@@ -45,6 +47,33 @@ const SECTIONS: CatKey[] = ['needs', 'wants', 'save'];
 
 /** Seeded income for a month that has never been opened (unchanged default). */
 const DEFAULT_INCOME = DEFAULT_BUDGET_INCOME;
+
+const SECTION_NAME: Record<CatKey, string> = { needs: 'Needs', wants: 'Wants', save: 'Savings' };
+
+/** The id of a custom category's name field. */
+const catNameId = (section: CatKey, k: string) => `bb-name-${section}-${k}`;
+
+/** The split's total, from the same numbers `computeBudget` uses. */
+function splitTotal(n: string, w: string, s: string): number {
+  const p = readSplit(n, w, s);
+  return p.nPct + p.wPct + p.sPct;
+}
+
+/** 110, or 100.5 — never 100.50000000000001. */
+const formatPct = (n: number) => String(Math.round(n * 100) / 100);
+
+/** Everything needed to put a deleted category back where it was. */
+interface DeletedCat {
+  month: string;
+  section: CatKey;
+  cat: BudgetCat;
+  name: string;
+  /** The section's category order before the delete, so it returns to its place. */
+  keysBefore: string[];
+  prefsBefore: CatPrefs;
+  /** Its amount for the month; undefined when it had none. */
+  amount: number | undefined;
+}
 
 export default function BudgetPage() {
   const { cfmt, sym, code } = useCurrency();
@@ -90,6 +119,14 @@ export default function BudgetPage() {
   /** True while a month exists only as an intention — the planner is shown instead of the editor. */
   const [pendingStart, setPendingStart] = useState(false);
   const [notice, setNotice] = useState('');
+  /**
+   * The category just deleted, kept so it can be put back exactly — same
+   * month, same position, same hidden/archived state and amount (M13). Only
+   * the month it was deleted from can undo it.
+   */
+  const [deleted, setDeleted] = useState<DeletedCat | null>(null);
+  /** A category name field to focus once it has rendered (m58). */
+  const [focusName, setFocusName] = useState<string | null>(null);
   const [, forceMonths] = useState(0);
   const loaded = useRef(false);
   /**
@@ -155,16 +192,24 @@ export default function BudgetPage() {
   // month doesn't silently create an empty budget.
   useEffect(() => {
     if (!loaded.current || pendingStart) return;
+    // A split over 100% is never saved (m56): the month keeps its last split
+    // that fits, and the card says why. Amounts and income still save.
+    const prev = allRef.current[month];
+    const keepPrev = splitTotal(needsPct, wantsPct, savePct) > 100;
     allRef.current[month] = {
       vals: { ...vals },
       income: String(income),
-      n: needsPct, w: wantsPct, s: savePct,
+      n: keepPrev ? (prev?.n ?? '50') : needsPct,
+      w: keepPrev ? (prev?.w ?? '30') : wantsPct,
+      s: keepPrev ? (prev?.s ?? '20') : savePct,
       inc: { ...incomeAmt },
     };
     setJSON('fx_bb_data', allRef.current);
   }, [income, incomeAmt, needsPct, wantsPct, savePct, vals, month, pendingStart]);
 
   const switchMonth = useCallback((target: string) => {
+    // An undo belongs to the month it was made in.
+    setDeleted(null);
     // The current month is already synced into allRef by the persist effect.
     const started = Object.prototype.hasOwnProperty.call(allRef.current, target);
     setPendingStart(!started && target !== currentMonth());
@@ -253,14 +298,54 @@ export default function BudgetPage() {
     const k = newCustomCatKey();
     updateCustom({ ...custom, [section]: [...custom[section], { k, ic: 'other', l: 'New category', custom: true }] });
     say(`New category added to ${section === 'save' ? 'Savings' : section}.`);
+    // Straight into naming it: the name box used to need another tap (m58).
+    setFocusName(catNameId(section, k));
   };
+  useEffect(() => {
+    if (!focusName) return;
+    const el = document.getElementById(focusName) as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
+    setFocusName(null);
+  }, [focusName]);
   const renameCat = (section: CatKey, k: string, l: string) =>
     updateCustom({ ...custom, [section]: custom[section].map((c) => (c.k === k ? { ...c, l } : c)) });
   const removeCat = (section: CatKey, k: string, name: string) => {
+    const before = arrangementRef.current;
+    const cat = before.cats[section].find((c) => c.k === k);
+    if (!cat) return;
+    setDeleted({
+      month: monthRef.current, section, cat, name,
+      keysBefore: before.cats[section].map((c) => c.k),
+      prefsBefore: before.prefs,
+      amount: Object.prototype.hasOwnProperty.call(vals, k) ? vals[k] : undefined,
+    });
     updateCustom({ ...custom, [section]: custom[section].filter((c) => c.k !== k) });
     updatePrefs(forgetKey(prefs, k));
     setVals((v) => { const n = { ...v }; delete n[k]; return n; });
-    say(`${name} deleted.`);
+    say(`${name} deleted. Undo is in the ${SECTION_NAME[section]} card.`);
+  };
+  /**
+   * Put the deleted category back for the month it was deleted from. The
+   * month's arrangement is what `loadCatViewFor(month)` reads, and its spending
+   * was never rewritten, so once the key is back every entry resolves to it
+   * again through `migrateCategory` — nothing is left "Uncategorised".
+   */
+  const undoDelete = () => {
+    const d = deleted;
+    if (!d || d.month !== monthRef.current) return;
+    const now = arrangementRef.current;
+    const byKey = new Map(now.cats[d.section].map((c) => [c.k, c]));
+    byKey.set(d.cat.k, d.cat);
+    const keys = reinsertKey(now.cats[d.section].map((c) => c.k), d.keysBefore, d.cat.k);
+    writeArrangement({
+      cats: { ...now.cats, [d.section]: keys.map((key) => byKey.get(key)!) },
+      prefs: restoreKey(now.prefs, d.prefsBefore, d.cat.k),
+    });
+    if (d.amount !== undefined) setVals((v) => ({ ...v, [d.cat.k]: d.amount! }));
+    setDeleted(null);
+    say(`${d.name} restored.`);
+    setFocusName(catNameId(d.section, d.cat.k));
   };
 
   /** Full ordered key list for a section (visible + hidden) — what order persists. */
@@ -422,16 +507,18 @@ export default function BudgetPage() {
   const setIncomeVal = (k: string, amount: number) =>
     setIncomeAmt((v) => ({ ...v, [k]: Math.max(0, amount) }));
 
-  const buildExport = (): BudgetExport => ({
+  const buildExport = (): BudgetExport => {
+    const actual = sectionActuals(month, spend, view.active);
+    return {
     monthLabel: monthLabel(month),
     currency: code,
     income: r.income,
     incomeRows: incomeView.active
       .map((s) => ({ label: s.l, amount: incomeAmt[s.k] || 0 }))
       .filter((row) => row.amount > 0),
-    needs: { pct: r.nPct, limit: r.nL, actual: r.nT },
-    wants: { pct: r.wPct, limit: r.wL, actual: r.wT },
-    save: { pct: r.sPct, limit: r.sL, actual: r.sT },
+    needs: { pct: r.nPct, limit: r.nL, allocated: r.nT, actual: actual.needs },
+    wants: { pct: r.wPct, limit: r.wL, allocated: r.wT, actual: actual.wants },
+    save: { pct: r.sPct, limit: r.sL, allocated: r.sT, actual: actual.save },
     rows: [
       ...view.active.needs.map((c) => ({ group: 'Needs', label: c.l, amount: vals[c.k] || 0 })),
       ...view.active.wants.map((c) => ({ group: 'Wants', label: c.l, amount: vals[c.k] || 0 })),
@@ -439,7 +526,17 @@ export default function BudgetPage() {
     ],
     spent: r.spent, free: r.free, pos: r.pos, savePct: r.savePct, allocatedPct: r.allocatedPct,
     tips: r.tips.map((t) => `${t[1]}: ${t[2]}`),
-  });
+    };
+  };
+
+  /**
+   * The three limits as shown: rounded so they add up to the income shown
+   * (m57). Display only — `r.nL` etc. are what everything else reads.
+   */
+  const [nShown, wShown, sShown] = roundToTotal([r.nL, r.wL, r.sL]);
+  const shownLimit: Record<CatKey, number> = { needs: nShown, wants: wShown, save: sShown };
+  const splitSum = r.nPct + r.wPct + r.sPct;
+  const splitOver = splitSum > 100;
 
   const sectionLabel: Record<CatKey, string> = {
     needs: `Needs · ${r.nPct}%`,
@@ -572,22 +669,25 @@ export default function BudgetPage() {
               <span className="pill pill-mute">Recommended: 50 / 30 / 20</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 14 }}>
-              <PctInput label="Needs %" color="var(--blue)" value={needsPct} onChange={setNeedsPct} id="bb-pct-needs" />
-              <PctInput label="Wants %" color="var(--wants)" value={wantsPct} onChange={setWantsPct} id="bb-pct-wants" />
-              <PctInput label="Save %" color="var(--green)" value={savePct} onChange={setSavePct} id="bb-pct-save" />
+              <PctInput label="Needs %" color="var(--blue)" value={needsPct} onChange={setNeedsPct} id="bb-pct-needs" invalid={splitOver} />
+              <PctInput label="Wants %" color="var(--wants)" value={wantsPct} onChange={setWantsPct} id="bb-pct-wants" invalid={splitOver} />
+              <PctInput label="Save %" color="var(--green)" value={savePct} onChange={setSavePct} id="bb-pct-save" invalid={splitOver} />
             </div>
-            {r.splitWarn && (
-              <div style={{ fontSize: 12, color: 'var(--red)', marginBottom: 8 }}>Percentages must add up to 100%</div>
-            )}
+            {/* Polite, so it is read once typing settles rather than on every key. */}
+            <div role="status" id="bb-split-msg" className="bb-splitmsg">
+              {splitOver
+                ? <>Needs, Wants and Save add up to {formatPct(splitSum)}%. Bring them down to 100% — this split is not saved until it fits.</>
+                : r.splitWarn ? 'Percentages must add up to 100%' : null}
+            </div>
             <div className="seg-bar">
               <div className="seg" style={{ width: `${r.nPctV}%`, background: SECTION_FILL.needs }} />
               <div className="seg" style={{ width: `${r.wPctV}%`, background: SECTION_FILL.wants }} />
               <div className="seg" style={{ width: `${r.sPctV}%`, background: SECTION_FILL.save }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--ink2)' }}>
-              <span>Needs <b>{cfmt(r.nL)}</b></span>
-              <span>Wants <b>{cfmt(r.wL)}</b></span>
-              <span>Save <b>{cfmt(r.sL)}</b></span>
+              <span>Needs <b>{cfmt(nShown)}</b></span>
+              <span>Wants <b>{cfmt(wShown)}</b></span>
+              <span>Save <b>{cfmt(sShown)}</b></span>
             </div>
           </div>
 
@@ -644,6 +744,7 @@ export default function BudgetPage() {
               color={SECTION_COLOR[section]}
               items={manage ? view.active[section] : view.visible[section]}
               res={r.cats[section]}
+              limitShown={shownLimit[section]}
               vals={vals}
               setVal={setVal}
               cfmt={cfmt}
@@ -652,13 +753,15 @@ export default function BudgetPage() {
               hiddenKeys={prefs.hidden}
               hiddenCount={view.hidden.filter((c) => c.section === section).length}
               archived={view.archived.filter((c) => c.section === section)}
-              onToggleManage={() => setManage((m) => !m)}
+              onToggleManage={() => { setManage((m) => !m); setDeleted(null); }}
               onAdd={() => addCat(section)}
               onRename={renameCat}
               onRemove={removeCat}
               onMove={moveCat}
               onHide={toggleHidden}
               onArchive={toggleArchived}
+              undo={deleted && deleted.section === section && deleted.month === month ? deleted.name : null}
+              onUndo={undoDelete}
             />
           ))}
 
@@ -936,10 +1039,15 @@ function IncomeCard({
    ═══════════════════════════════════════════════════════════════════════════ */
 
 function CategoryCard({
-  catKey, label, color, items, res, vals, setVal, cfmt, sym, manage, hiddenKeys, hiddenCount,
-  archived, onToggleManage, onAdd, onRename, onRemove, onMove, onHide, onArchive,
+  catKey, label, color, items, res, limitShown, vals, setVal, cfmt, sym, manage, hiddenKeys, hiddenCount,
+  archived, onToggleManage, onAdd, onRename, onRemove, onMove, onHide, onArchive, undo, onUndo,
 }: {
   catKey: CatKey; label: string; color: string; items: BudgetCat[]; res: CatResult;
+  /** The limit as displayed, rounded to add up with the other two (m57). */
+  limitShown: number;
+  /** Name of the category just deleted from this card, while it can be undone. */
+  undo: string | null;
+  onUndo: () => void;
   vals: BudgetVals; setVal: (k: string, amount: number) => void; cfmt: (n: number) => string; sym: string;
   manage: boolean; hiddenKeys: string[]; hiddenCount: number;
   archived: Array<BudgetCat & { section: CatKey }>;
@@ -955,6 +1063,17 @@ function CategoryCard({
     onMove(catKey, items[from]?.l.trim() || 'Category')(from, to);
   }, [items, catKey, onMove]);
   const reorder = useReorder(move);
+  /**
+   * The row asking "Delete X?" (M13). Deleting used to happen on the first
+   * tap. Focus moves to the safe choice; after a delete it moves to Undo, so
+   * a keyboard user is never left on a button that no longer exists.
+   */
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const undoRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (confirmKey) keepRef.current?.focus(); }, [confirmKey]);
+  useEffect(() => { if (undo) undoRef.current?.focus(); }, [undo]);
+  if (confirmKey && !manage) setConfirmKey(null);
 
   const tone = budgetTone(res.limit, res.total);
   const pill =
@@ -985,7 +1104,7 @@ function CategoryCard({
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--ink2)', marginBottom: 5 }}>
         <span>{cfmt(res.total)} used</span>
-        <span>limit {cfmt(res.limit)}</span>
+        <span>limit {cfmt(limitShown)}</span>
       </div>
       {/* `aria-valuetext` says what the value IS; `aria-label` says what the
           bar is FOR. A progressbar with only the former is announced as a bare
@@ -998,7 +1117,7 @@ function CategoryCard({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(fill)}
-        aria-valuetext={`${cfmt(res.total)} of ${cfmt(res.limit)} — ${TONE_LABEL[tone]}`}
+        aria-valuetext={`${cfmt(res.total)} of ${cfmt(limitShown)} — ${TONE_LABEL[tone]}`}
       >
         <div className="bar-fill" style={{ width: `${fill}%`, background: barColor }} />
       </div>
@@ -1033,6 +1152,7 @@ function CategoryCard({
               </div>
               {c.custom ? (
                 <input
+                  id={catNameId(catKey, c.k)}
                   className="fi-sm bb-name"
                   type="text"
                   aria-label={`${name} — category name`}
@@ -1052,7 +1172,17 @@ function CategoryCard({
                 value={vals[c.k] ?? 0}
                 onCommit={(v) => setVal(c.k, v)}
               />
-              {manage && (
+              {manage && confirmKey === c.k && (
+                <span className="bb-actions bb-confirm" role="group" aria-label={`Delete ${name}?`}>
+                  <span className="bb-confirm-q">Delete {name}? Its spending will show as Uncategorised.</span>
+                  <button type="button" className="bb-act danger" aria-label={`Delete ${name}`}
+                    onClick={() => { setConfirmKey(null); onRemove(catKey, c.k, name); }}>
+                    Delete
+                  </button>
+                  <button ref={keepRef} type="button" className="bb-act" aria-label={`Keep ${name}`} onClick={() => setConfirmKey(null)}>Keep</button>
+                </span>
+              )}
+              {manage && confirmKey !== c.k && (
                 <span className="bb-actions">
                   <MoveButtons index={i} count={items.length} name={name} onMove={move} />
                   <RowAction label={hidden ? `Show ${name}` : `Hide ${name}`} onClick={() => onHide(c.k, name)}>
@@ -1060,7 +1190,7 @@ function CategoryCard({
                   </RowAction>
                   <RowAction label={`Archive ${name}`} onClick={() => onArchive(c.k, name)}>Archive</RowAction>
                   {c.custom && (
-                    <RowAction danger label={`Delete ${name}`} onClick={() => onRemove(catKey, c.k, name)}>Delete</RowAction>
+                    <RowAction danger label={`Delete ${name}`} onClick={() => setConfirmKey(c.k)}>Delete</RowAction>
                   )}
                 </span>
               )}
@@ -1068,6 +1198,13 @@ function CategoryCard({
           );
         })}
       </div>
+
+      {undo && (
+        <div className="bb-undo">
+          <span>{undo} deleted.</span>
+          <button ref={undoRef} type="button" className="bb-act" aria-label={`Undo deleting ${undo}`} onClick={onUndo}>Undo</button>
+        </div>
+      )}
 
       <button type="button" className="bb-add" onClick={onAdd}>+ Add Category</button>
 
@@ -1125,8 +1262,8 @@ function ArchivedList({
   );
 }
 
-function PctInput({ label, color, value, onChange, id }: {
-  label: string; color: string; value: string; onChange: (v: string) => void; id: string;
+function PctInput({ label, color, value, onChange, id, invalid }: {
+  label: string; color: string; value: string; onChange: (v: string) => void; id: string; invalid: boolean;
 }) {
   return (
     <div>
@@ -1136,6 +1273,8 @@ function PctInput({ label, color, value, onChange, id }: {
         id={id}
         value={value}
         onChange={onChange}
+        invalid={invalid}
+        errorId={invalid ? 'bb-split-msg' : undefined}
       />
     </div>
   );
@@ -1192,7 +1331,10 @@ const BUDGET_STYLES = `
 .fx-tools .bb-row.is-hidden{opacity:.6;}
 .fx-tools .bb-row.is-dragging{opacity:.4;}
 .fx-tools .bb-row.is-over{box-shadow:inset 0 2px 0 0 var(--gold);}
-.fx-tools .bb-label{flex:1;min-width:0;font-size:14px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+/* Wraps instead of truncating: on a 320px phone the label had ~56px, so
+   "Utilities / Bills" read "Utilities / B…" (m78). Two short lines beat a
+   name you cannot read. */
+.fx-tools .bb-label{flex:1;min-width:0;font-size:14px;line-height:1.3;cursor:pointer;overflow-wrap:anywhere;}
 .fx-tools .bb-name{flex:1;width:auto;min-width:0;text-align:left;}
 .fx-tools .bb-badge{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink3);
   background:var(--well);border-radius:var(--ctl-pill);padding:3px 8px;flex-shrink:0;}
@@ -1224,6 +1366,12 @@ const BUDGET_STYLES = `
   transition:border-color var(--ctl-trans),color var(--ctl-trans),background-color var(--ctl-trans);}
 @media (hover: hover) and (pointer: fine){
 .fx-tools .bb-add:hover{border-color:var(--gold);color:var(--ink);background:var(--gold-bg);}}
+.fx-tools .bb-splitmsg{font-size:12px;color:var(--red);line-height:1.45;}
+.fx-tools .bb-splitmsg:not(:empty){margin-bottom:8px;}
+.fx-tools .bb-confirm{flex-wrap:wrap;justify-content:flex-end;}
+.fx-tools .bb-confirm-q{font-size:12px;color:var(--ink2);flex:1 1 100%;text-align:right;}
+.fx-tools .bb-undo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:8px 10px 8px 14px;
+  font-size:12.5px;color:var(--ink2);background:var(--well);border:1px solid var(--well-border);border-radius:var(--ctl-r-md);}
 .fx-tools .bb-archived{margin-top:14px;}
 .fx-tools .bb-archived > summary{font-size:12px;color:var(--ink3);cursor:pointer;font-weight:600;}
 .fx-tools .bb-arow{display:flex;align-items:center;gap:9px;padding:7px 0;font-size:13px;color:var(--ink2);border-bottom:1px solid var(--hair2);}
