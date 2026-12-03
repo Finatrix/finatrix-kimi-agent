@@ -30,6 +30,7 @@ test('the AI chat and search boxes never zoom an iPhone, and Back closes them (M
   const palette = page.getByRole('dialog', { name: 'Command palette' });
   await expect(palette).toBeVisible({ timeout: 15_000 });
   const search = palette.getByRole('combobox');
+  await expect(search).toBeFocused();
   if (hasTouch) expect(parseFloat(await search.evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   await page.goBack();
   await expect(palette).toHaveCount(0);
@@ -79,6 +80,9 @@ test('closing search or the AI chat leaves the page where it was (M42)', async (
     for (const close of ['Escape', 'Back']) {
       await open(trigger);
       await expect(page.getByRole('dialog', { name: dialog })).toBeVisible({ timeout: 15_000 });
+      // Focus lands once the panel's effects have run (its Escape and Back
+      // handlers among them); a person cannot press anything sooner.
+      await expect(page.getByRole('dialog', { name: dialog }).getByRole(dialog === 'FinatriX AI' ? 'textbox' : 'combobox')).toBeFocused();
       if (close === 'Back') await page.goBack(); else await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog', { name: dialog })).toHaveCount(0);
       await page.waitForTimeout(300);
