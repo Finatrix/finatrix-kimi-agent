@@ -55,13 +55,17 @@ export type TourNeed =
   /** The user has saved something (any tool). */
   | 'data' | 'noData'
   /** Viewport at least 768px wide / narrower than that. */
-  | 'wide' | 'narrow';
+  | 'wide' | 'narrow'
+  /** Expense Tracker linked to the budget / set to "Track expenses only" (lib/budgetLink.ts). */
+  | 'budgetLinked' | 'trackOnly';
 
 export interface TourEnv {
   native: boolean;
   signedIn: boolean;
   hasData: boolean;
   wide: boolean;
+  /** The Expense Tracker is set to "Track expenses only". Absent means linked. */
+  trackOnly?: boolean;
 }
 
 /** Helpers a step's `before` / `after` hook can use. All are safe to call when nothing matches. */

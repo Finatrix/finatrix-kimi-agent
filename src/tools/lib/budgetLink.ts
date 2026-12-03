@@ -11,8 +11,9 @@
  *
  * Synced, unlike Hide amounts: it describes how someone runs their money, not
  * the screen they are looking at, so a phone and a laptop should agree. The
- * value carries the time it was chosen, and `mergeBudgetLink`
- * (lib/syncMerge.ts) keeps the later choice when two devices disagree.
+ * value carries the time it was chosen: when a device syncs a new choice and
+ * finds another in the cloud, the later of the two wins (`mergeBudgetLink`,
+ * lib/syncMerge.ts).
  */
 import { useSyncExternalStore } from 'react';
 import { onLocalWrite, store } from './storage';

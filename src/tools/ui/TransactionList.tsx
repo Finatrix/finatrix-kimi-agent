@@ -65,6 +65,8 @@ interface Props {
    * by the list (where it belongs) instead of mirroring it into the page.
    */
   apiRef?: RefObject<TransactionListHandle | null>;
+  /** "Track expenses only" (lib/budgetLink.ts): the empty state does not promise budget figures. */
+  trackOnly?: boolean;
 }
 
 export interface TransactionListHandle {
@@ -75,7 +77,7 @@ export interface TransactionListHandle {
 export default function TransactionList({
   items, hasAnyEver, cats, cfmt, sym, monthLabelText, now,
   onAdd, onEdit, onDuplicate, onDelete,
-  onBulkDelete, onBulkDuplicate, onBulkCategory, onBulkAddTags, onExport, apiRef,
+  onBulkDelete, onBulkDuplicate, onBulkCategory, onBulkAddTags, onExport, apiRef, trackOnly = false,
 }: Props) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<TxFilters>(emptyFilters());
@@ -382,7 +384,7 @@ export default function TransactionList({
 
       {/* List / empty states */}
       {items.length === 0 ? (
-        <EmptyState hasAnyEver={hasAnyEver} monthLabelText={monthLabelText} canAdd={cats.length > 0} onAdd={onAdd} />
+        <EmptyState hasAnyEver={hasAnyEver} monthLabelText={monthLabelText} canAdd={cats.length > 0} onAdd={onAdd} trackOnly={trackOnly} />
       ) : visible.length === 0 ? (
         <NoMatches onClear={clearFilters} />
       ) : (
@@ -696,14 +698,16 @@ function ExportInline({ onExport, disabled }: { onExport: (k: ExportKind) => voi
 }
 
 /* ─────────────────────── Empty states ─────────────────────── */
-function EmptyState({ hasAnyEver, monthLabelText, canAdd, onAdd }: { hasAnyEver: boolean; monthLabelText: string; canAdd: boolean; onAdd: () => void }) {
+function EmptyState({ hasAnyEver, monthLabelText, canAdd, onAdd, trackOnly }: { hasAnyEver: boolean; monthLabelText: string; canAdd: boolean; onAdd: () => void; trackOnly: boolean }) {
   return (
     <div className="tx-empty">
       <ReceiptArt />
       <div className="tx-empty-title">{hasAnyEver ? `Nothing logged in ${monthLabelText}` : 'Start tracking your spending'}</div>
       <p className="tx-empty-copy">
         {hasAnyEver
-          ? 'No transactions this month yet. Add one to see your budget health and insights update for this period.'
+          ? trackOnly
+            ? 'No transactions this month yet. Add one to see your totals and insights update for this period.'
+            : 'No transactions this month yet. Add one to see your budget health and insights update for this period.'
           : 'Add your first transaction to unlock spending insights, category breakdowns and your Financial Health Score.'}
       </p>
       {canAdd

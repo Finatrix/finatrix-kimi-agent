@@ -23,7 +23,7 @@ import {
   chartIsGrounded, checkAnswer, collectFigures, highlightIsGrounded, type GroundingReport,
 } from './grounding';
 import {
-  SYSTEM_PROMPT, buildUserMessage, sanitizeQuestion, MONTHLY_REVIEW_QUESTION,
+  SYSTEM_PROMPT, buildUserMessage, sanitizeQuestion, MONTHLY_REVIEW_QUESTION, MONTHLY_REVIEW_QUESTION_TRACK_ONLY,
 } from './prompts';
 import { parseAiAnswer, type AiAnswer } from './validate';
 
@@ -149,7 +149,7 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
     model: CHAT_MODEL,
     system: SYSTEM_PROMPT,
     user: buildUserMessage(snapshot, question, opts.history ?? [], {
-      focusSubject: opts.focus ? describeFocus(opts.focus).title : undefined,
+      focusSubject: opts.focus ? describeFocus(opts.focus, linked).title : undefined,
       focusDetail,
       confidenceInstruction: confidenceInstruction(confidence),
     }),
@@ -208,7 +208,8 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
 export function askForMonthlyReview(opts: Omit<AskOptions, 'question'>): Promise<AskResult> {
   // No history: the review is a standalone document, and replaying chat into it
   // makes the same month produce a different report each time.
-  return ask({ ...opts, question: MONTHLY_REVIEW_QUESTION, history: [] });
+  const question = budgetLinked() ? MONTHLY_REVIEW_QUESTION : MONTHLY_REVIEW_QUESTION_TRACK_ONLY;
+  return ask({ ...opts, question, history: [] });
 }
 
 /**

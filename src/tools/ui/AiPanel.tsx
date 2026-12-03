@@ -16,6 +16,7 @@ import { loadCatViewFor } from '../lib/budgetCatsMonth';
 import { allCategories, type BudgetStore } from '../lib/budget';
 import { ask, askForMonthlyReview, type AskResult } from '../ai/assistant';
 import { describeFocus, type AiFocus, type FocusDescription } from '../ai/focus';
+import { budgetLinked } from '../lib/budgetLink';
 import { sendUserReport, track } from '../../lib/analytics';
 import { SUPPORT_MAILTO } from '../../shared/brand';
 import { SUGGESTED_PROMPTS, MAX_QUESTION_CHARS } from '../ai/prompts';
@@ -107,7 +108,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
   const [primerOpen, setPrimerOpen] = useState(false);
   if (primedAt !== openedAt) {
     setPrimedAt(openedAt);
-    const next = focus ? describeFocus(focus) : null;
+    const next = focus ? describeFocus(focus, budgetLinked()) : null;
     setSubject(next);
     setPrimerOpen(next !== null);
   }

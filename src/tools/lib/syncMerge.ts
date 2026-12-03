@@ -397,18 +397,47 @@ export function parseBudgetLink(raw: string | null | undefined): { mode: 'linked
 }
 
 /**
- * Two devices' budget link choices: the one made later wins, whichever device
- * holds it. Without the stamp, the settings rule (cloud wins unless this device
- * has an unsaved change) would let a phone that synced first quietly undo a
- * choice made on the laptop a minute later. On a tie the cloud's stands, so a
- * merge that changes nothing rewrites nothing.
+ * How far past this device's clock a budget link stamp may be and still count:
+ * room for two clocks a minute or two apart, none for one set days ahead.
  */
-export function mergeBudgetLink(localRaw: string | null, remoteRaw: string | null): string | null {
+const BUDGET_LINK_CLOCK_SLACK_MS = 5 * 60 * 1000;
+
+export interface BudgetLinkMergeOptions {
+  /**
+   * This device holds a choice the cloud has not taken yet: one made here and
+   * not pushed, or a guest's choice being merged into an account.
+   */
+  localChanged?: boolean;
+  now?: number;
+}
+
+/**
+ * Two devices' budget link choices.
+ *
+ * When this device holds a choice the cloud has not taken yet, the one made
+ * later wins, whichever device made it. Without the stamp, the settings rule
+ * (an unsaved change always stands) would let a phone that was offline push
+ * back a choice older than the one made on the laptop a minute ago. A cloud
+ * stamp from the future proves nothing — that device's clock runs ahead — so
+ * it never beats a choice made here.
+ *
+ * Otherwise the cloud's copy stands: it is already the latest choice any
+ * device saved. Comparing stamps there too would let a device whose clock runs
+ * ahead put its old choice back on every sync, undoing each newer one. On a
+ * tie the cloud's copy stands, so a merge that changes nothing rewrites nothing.
+ */
+export function mergeBudgetLink(
+  localRaw: string | null,
+  remoteRaw: string | null,
+  { localChanged = false, now = Date.now() }: BudgetLinkMergeOptions = {},
+): string | null {
   const local = parseBudgetLink(localRaw);
   const remote = parseBudgetLink(remoteRaw);
   if (!local) return remote ? remoteRaw : (localRaw ?? remoteRaw ?? null);
   if (!remote) return localRaw;
-  return local.at > remote.at ? localRaw : remoteRaw;
+  if (!localChanged) return remoteRaw;
+  const remoteCounts = remote.at <= now + BUDGET_LINK_CLOCK_SLACK_MS;
+  return remoteCounts && remote.at >= local.at ? remoteRaw : localRaw;
 }
 
 export interface BlobMergeOptions {
@@ -477,6 +506,12 @@ export function mergeCloudBlob(
       const unchanged = remoteRaw != null
         && sameMembers(Object.entries(tombstones), Object.entries(parseObject(remoteRaw) ?? {}));
       value = unchanged ? remoteRaw : Object.keys(tombstones).length ? JSON.stringify(tombstones) : null;
+    } else if (key === BUDGET_LINK_KEY) {
+      // Never removed by absence: apps from before this setting drop it on
+      // save. Clearing it on this device (a pending removal) still clears it.
+      value = pending.has(key) && localRaw == null
+        ? null
+        : mergeBudgetLink(localRaw, remoteRaw, { localChanged: pending.has(key) || keepLocalOnly, now });
     } else if (removedOutright(key)) {
       value = null;
     } else if (key === EXPENSES_KEY) {
@@ -487,8 +522,6 @@ export function mergeCloudBlob(
       value = mergeLearnedMerchants(localRaw, remoteRaw);
     } else if (BY_ID_KEYS.has(key)) {
       value = mergeTrips(localRaw, remoteRaw);
-    } else if (key === BUDGET_LINK_KEY) {
-      value = mergeBudgetLink(localRaw, remoteRaw);
     } else {
       value = pending.has(key) ? localRaw : (remoteRaw ?? localRaw);
     }

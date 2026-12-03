@@ -1004,6 +1004,8 @@ export default function ExpensePage() {
       dailyAvg: r.daysElapsed > 0 ? total / r.daysElapsed : 0,
       txCount: list.length,
       budget: 0,
+      // Track-only: no empty budget cards in the PDF either.
+      trackOnly: !linked || undefined,
       daysInMonth: r.daysInMonth,
       breakdown: Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({
         label: catLabel(k),
@@ -1813,6 +1815,7 @@ function OverviewTab({
         onBulkCategory={bulkCategory}
         onBulkAddTags={bulkAddTags}
         onExport={exportTransactions}
+        trackOnly={!linked}
       />
     </>
   );

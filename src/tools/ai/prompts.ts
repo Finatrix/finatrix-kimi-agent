@@ -218,7 +218,7 @@ export function sanitizeQuestion(raw: string): string {
  * The monthly review is a fixed brief rather than a free question, so the same
  * request always produces the same sections in the same order.
  */
-export const MONTHLY_REVIEW_QUESTION = [
+const MONTHLY_REVIEW_PARTS = [
   'Write my monthly financial review for the month in the data.',
   'headline: the month in one sentence.',
   'highlights: income, spending on needs and wants, money set aside, and net cash flow — whichever exist in the data.',
@@ -230,7 +230,12 @@ export const MONTHLY_REVIEW_QUESTION = [
   'What went well,',
   'Where to improve,',
   'What to do next month (two or three concrete, specific actions).',
-].join(' ');
+];
+export const MONTHLY_REVIEW_QUESTION = MONTHLY_REVIEW_PARTS.join(' ');
+/** The same review in "Track expenses only" (lib/budgetLink.ts): there is no plan to have held to. */
+export const MONTHLY_REVIEW_QUESTION_TRACK_ONLY = MONTHLY_REVIEW_PARTS
+  .filter((part) => !part.startsWith('Budget adherence'))
+  .join(' ');
 
 /**
  * The starting prompts offered on an empty conversation. Short and phrased the

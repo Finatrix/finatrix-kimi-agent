@@ -12,6 +12,7 @@ import { currentMonth, monthLabel } from './month';
 import { computeBudget, allCategories, type BudgetStore, type CatKey, type SectionedCats } from './budget';
 import { loadIncome, applyIncomeConfig, seedIncomeAmounts } from './budgetCats';
 import { loadCatViewFor } from './budgetCatsMonth';
+import { budgetLinked } from './budgetLink';
 import { loadExpenses, computeDashboard, isSpendingCategory, migrateCategory, type ExpenseItem } from './expense';
 import {
   exportBudgetCsv, exportBudgetXlsx, exportBudgetPdf, type BudgetExport,
@@ -120,6 +121,9 @@ export function buildExpenseExport(month = currentMonth()): ExpenseExport | null
   const validKeys = new Set(flat.map((c) => c.k));
   const byKey = new Map(flat.map((c) => [c.k, c.l]));
   const label = (k: string) => byKey.get(migrateCategory(k, validKeys)) ?? k;
+  // "Track expenses only" (lib/budgetLink.ts): the same report the Expense
+  // Tracker exports in that mode, with no budget in it.
+  const linked = budgetLinked();
 
   return {
     monthLabel: monthLabel(month),
@@ -127,16 +131,19 @@ export function buildExpenseExport(month = currentMonth()): ExpenseExport | null
     totalSpent: r.monthlySpent,
     dailyAvg: r.dailyAvg,
     txCount: r.txCount,
-    budget: r.monthlyBudget,
+    budget: linked ? r.monthlyBudget : 0,
+    trackOnly: !linked || undefined,
     income: r.income,
     monthlySavings: r.monthlySavings,
     netCashFlow: r.netCashFlow,
-    budgetUsedPct: r.budgetUsedPct,
+    budgetUsedPct: linked ? r.budgetUsedPct : undefined,
     daysInMonth: r.daysInMonth,
     daysRemaining: r.daysRemaining,
-    categoryBudgets: r.categories
-      .filter((c) => c.budget > 0 || c.spent > 0)
-      .map((c) => ({ label: c.l, budget: c.budget, spent: c.spent })),
+    categoryBudgets: linked
+      ? r.categories
+        .filter((c) => c.budget > 0 || c.spent > 0)
+        .map((c) => ({ label: c.l, budget: c.budget, spent: c.spent }))
+      : undefined,
     breakdown: r.categories
       .filter((c) => c.spent > 0)
       .sort((a, b) => b.spent - a.spent)

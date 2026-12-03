@@ -279,6 +279,11 @@ function plan(target: Readonly<Record<string, string | null>>, keys: readonly st
         .map((r) => (r.deletedAt ? r : { ...r, deletedAt: nowIso, updatedAt: nowIso }));
       const all = [...rows.map((r) => ({ ...r, updatedAt: nowIso })), ...gone];
       writes.push([key, next == null && !all.length ? null : JSON.stringify(all)]);
+    } else if (key === BUDGET_LINK_KEY && next != null) {
+      // Stamped now, like the rows above: restoring is choosing that mode
+      // today, and a sync keeps the later choice (mergeBudgetLink).
+      const link = parseBudgetLink(next);
+      writes.push([key, link ? JSON.stringify({ mode: link.mode, at: nowIso }) : next]);
     } else {
       writes.push([key, next]);
     }

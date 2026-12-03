@@ -488,7 +488,8 @@ export function readDashboard(): DashboardSnapshot {
   if (goal && goal.progressPct > 0 && insights.length < 3) insights.push({ tone: 'info', text: `${goal.name} is ${goal.progressPct}% funded — keep the SIP running to stay on track.` });
 
   // ── Next best action ─────────────────────────────────────────────────────
-  const firstTodo = pillars.find((p) => !p.done);
+  // Track-only: planning a budget is never the step suggested next.
+  const firstTodo = pillars.find((p) => !p.done && (linked || p.id !== 'budget'));
   const nextAction = firstTodo
     ? { href: firstTodo.href, label: firstTodo.label, reason: firstTodo.detail }
     : null;

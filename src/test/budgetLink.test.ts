@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUDGET_LINK_KEY, budgetLinked, setBudgetLinked, subscribeBudgetLinked } from '../tools/lib/budgetLink';
 import { mergeBudgetLink, mergeCloudBlob, parseBudgetLink } from '../tools/lib/syncMerge';
 import { SYNC_KEYS } from '../tools/cloudSync';
-import { parseBackup } from '../tools/lib/backupRestore';
+import { parseBackup, restoreBackup } from '../tools/lib/backupRestore';
 import { store } from '../tools/lib/storage';
 import { readDashboard } from '../tools/lib/dashboard';
 import { buildNotifications, clearNotificationState } from '../tools/lib/notifications';
@@ -65,33 +65,73 @@ describe('the setting', () => {
 });
 
 describe('syncMerge rule', () => {
+  const NOW = Date.parse('2026-12-03T10:00:00Z');
   const early = link('track', '2026-12-01T10:00:00Z');
   const late = link('linked', '2026-12-02T10:00:00Z');
+  /** This device holds a choice the cloud has not taken yet. */
+  const changedHere = { localChanged: true, now: NOW };
+  const pending = new Set([BUDGET_LINK_KEY]);
 
-  it('keeps the later choice, whichever side holds it', () => {
-    expect(mergeBudgetLink(early, late)).toBe(late);
-    expect(mergeBudgetLink(late, early)).toBe(late);
+  it('keeps the later of a choice made here and the cloud’s, whichever side holds it', () => {
+    expect(mergeBudgetLink(early, late, changedHere)).toBe(late);
+    expect(mergeBudgetLink(late, early, changedHere)).toBe(late);
+  });
+
+  it('lets the cloud’s copy stand when this device has nothing new to save', () => {
+    // The local copy came from an earlier sync; the cloud holds the latest saved choice.
+    expect(mergeBudgetLink(late, early, { now: NOW })).toBe(early);
+  });
+
+  it('never lets a stamp from a clock that runs ahead beat a choice made here', () => {
+    const daysAhead = link('linked', '2026-12-10T10:00:00Z');
+    expect(mergeBudgetLink(early, daysAhead, changedHere)).toBe(early);
+    // Two clocks a few minutes apart still count.
+    const minutesAhead = link('linked', '2026-12-03T10:03:00Z');
+    expect(mergeBudgetLink(early, minutesAhead, changedHere)).toBe(minutesAhead);
   });
 
   it('keeps the cloud copy on a tie, and whichever side is valid when one is not', () => {
     const other = link('linked', '2026-12-01T10:00:00Z');
-    expect(mergeBudgetLink(early, other)).toBe(other);
+    expect(mergeBudgetLink(early, other, changedHere)).toBe(other);
     expect(mergeBudgetLink(null, early)).toBe(early);
     expect(mergeBudgetLink(early, null)).toBe(early);
     expect(mergeBudgetLink('garbage', early)).toBe(early);
+    expect(mergeBudgetLink(early, 'garbage', changedHere)).toBe(early);
     expect(parseBudgetLink('{"mode":"track"}')).toEqual({ mode: 'track', at: 0 });
   });
 
-  it('lets a later choice made on this device win even when it is not pending', () => {
-    // The settings default (cloud wins unless pending) would hand back `early`.
-    const { merged, aheadKeys } = mergeCloudBlob([BUDGET_LINK_KEY], { [BUDGET_LINK_KEY]: late }, { [BUDGET_LINK_KEY]: early });
-    expect(merged[BUDGET_LINK_KEY]).toBe(late);
-    expect(aheadKeys).toEqual([BUDGET_LINK_KEY]);
+  it('in a sync, a choice waiting here is pushed only when it is the later one', () => {
+    const newer = mergeCloudBlob([BUDGET_LINK_KEY], { [BUDGET_LINK_KEY]: late }, { [BUDGET_LINK_KEY]: early }, { pending, now: NOW });
+    expect(newer.merged[BUDGET_LINK_KEY]).toBe(late);
+    expect(newer.aheadKeys).toEqual([BUDGET_LINK_KEY]);
+    const older = mergeCloudBlob([BUDGET_LINK_KEY], { [BUDGET_LINK_KEY]: early }, { [BUDGET_LINK_KEY]: late }, { pending, now: NOW });
+    expect(older.merged[BUDGET_LINK_KEY]).toBe(late);
+    expect(older.aheadKeys).toEqual([]);
   });
 
-  it('still lets "delete all my data" remove it', () => {
-    const { merged } = mergeCloudBlob([BUDGET_LINK_KEY], { [BUDGET_LINK_KEY]: late }, {});
-    expect(merged[BUDGET_LINK_KEY]).toBeUndefined();
+  it('in a sync, a copy already saved gives way, so a fast clock cannot keep undoing newer choices', () => {
+    // Saved earlier by a device whose clock runs days ahead.
+    const fast = link('track', '2026-12-10T10:00:00Z');
+    const { merged, aheadKeys } = mergeCloudBlob([BUDGET_LINK_KEY], { [BUDGET_LINK_KEY]: fast }, { [BUDGET_LINK_KEY]: late }, { now: NOW });
+    expect(merged[BUDGET_LINK_KEY]).toBe(late);
+    expect(aheadKeys).toEqual([]);
+  });
+
+  it('a guest’s choice joins the account only when it is the later one', () => {
+    const guest = (local: string, remote: string) => mergeCloudBlob([BUDGET_LINK_KEY], { [BUDGET_LINK_KEY]: local }, { [BUDGET_LINK_KEY]: remote }, { keepLocalOnly: true, now: NOW }).merged[BUDGET_LINK_KEY];
+    expect(guest(late, early)).toBe(late);
+    expect(guest(early, late)).toBe(late);
+  });
+
+  it('survives an older app that drops the key when it saves, and clearing it here still clears it', () => {
+    // An app from before this setting pushed its row without the key.
+    const kept = mergeCloudBlob([BUDGET_LINK_KEY], { [BUDGET_LINK_KEY]: early }, {}, { now: NOW });
+    expect(kept.merged[BUDGET_LINK_KEY]).toBe(early);
+    expect(kept.aheadKeys).toEqual([BUDGET_LINK_KEY]);
+    // "Clear finance data" on this device is a pending removal.
+    const cleared = mergeCloudBlob([BUDGET_LINK_KEY], { [BUDGET_LINK_KEY]: null }, { [BUDGET_LINK_KEY]: early }, { pending, now: NOW });
+    expect(cleared.merged[BUDGET_LINK_KEY]).toBeUndefined();
+    expect(cleared.aheadKeys).toEqual([BUDGET_LINK_KEY]);
   });
 
   it('round-trips through a backup, and a damaged value is refused', () => {
@@ -99,6 +139,16 @@ describe('syncMerge rule', () => {
     const ok = parseBackup(doc({ mode: 'track', at: '2026-12-03T10:00:00Z' }));
     expect(ok.ok && ok.backup.values[BUDGET_LINK_KEY]).toBe(link('track', '2026-12-03T10:00:00Z'));
     expect(parseBackup(doc({ mode: 'sometimes' })).ok).toBe(false);
+  });
+
+  it('restoring a backup is choosing that mode now, so the restored choice is the one that syncs', () => {
+    setBudgetLinked(true, new Date('2026-12-02T10:00:00Z'));
+    const doc = JSON.stringify({ app: 'FinatriX', kind: 'backup', version: 1, exportedAt: '2026-11-01T10:00:00Z', data: { [BUDGET_LINK_KEY]: { mode: 'track', at: '2026-11-01T10:00:00Z' } } });
+    const parsed = parseBackup(doc);
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(restoreBackup(parsed.backup, new Date('2026-12-04T09:00:00Z')).ok).toBe(true);
+    expect(budgetLinked()).toBe(false);
+    expect(JSON.parse(localStorage.getItem(BUDGET_LINK_KEY)!)).toEqual({ mode: 'track', at: '2026-12-04T09:00:00.000Z' });
   });
 });
 

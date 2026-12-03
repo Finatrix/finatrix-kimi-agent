@@ -18,11 +18,11 @@ import type { IntroArtProps, OutputProps, TourChapter, TourHookContext } from '.
  */
 const EXAMPLE = {
   INR: {
-    budget: 50000, spent: 26000, safe: 1600, top: 'Groceries',
+    budget: 50000, spent: 26000, safe: 1600, avg: 1625, top: 'Groceries',
     rows: [['Groceries', 2340, 'needs'], ['Fuel', 1800, 'needs'], ['Eating out', 640, 'wants']],
   },
   GENERIC: {
-    budget: 3200, spent: 1700, safe: 100, top: 'Groceries',
+    budget: 3200, spent: 1700, safe: 100, avg: 106, top: 'Groceries',
     rows: [['Groceries', 64, 'needs'], ['Fuel', 45, 'needs'], ['Eating out', 18, 'wants']],
   },
 } as const;
@@ -181,6 +181,20 @@ function ExpensesGood({ fmt, code }: OutputProps) {
   );
 }
 
+/** The same month for "Track expenses only": the record, with no budget beside it. */
+function ExpensesGoodTrack({ fmt, code }: OutputProps) {
+  const ex = pick(code);
+  return (
+    <div>
+      <dl className="tour-out-rows">
+        <div><dt>Spent, day 16 of 30</dt><dd>{fmt(ex.spent)}</dd></div>
+        <div><dt>Average a day</dt><dd>{fmt(ex.avg)}</dd></div>
+      </dl>
+      <span className="tour-out-chip">Logged as it happens · most spent on {ex.top}</span>
+    </div>
+  );
+}
+
 /* ── The chapter ─────────────────────────────────────────────────────── */
 
 const expenses: TourChapter = {
@@ -245,6 +259,17 @@ const expenses: TourChapter = {
       target: '[data-tour="expenses-kpis"]',
       title: 'The month in four numbers',
       body: 'Your budget for the month, what you have spent, what is left or over, and the share used. The colour turns as a month gets close to its limit.',
+      needs: ['budgetLinked'],
+    },
+    // "Track expenses only" (lib/budgetLink.ts) shows no budget, so its steps
+    // describe the record alone. Each `-track` step stands in for the one above it.
+    {
+      id: 'kpis-track',
+      before: onTab('overview'),
+      target: '[data-tour="expenses-kpis"]',
+      title: 'The month in three numbers',
+      body: 'What has gone out this month, what that averages a day and how many entries you have logged. Any part saved or invested is shown under the total.',
+      needs: ['trackOnly'],
     },
     {
       id: 'pacing',
@@ -252,6 +277,15 @@ const expenses: TourChapter = {
       target: '[data-tour="expenses-pacing"]',
       title: 'Safe to spend each day',
       body: 'Daily safe spend divides what is left of your spending budget by the days remaining, today included, with savings left out. Net cash flow is your income less what you spent.',
+      needs: ['budgetLinked'],
+    },
+    {
+      id: 'pacing-track',
+      before: onTab('overview'),
+      target: '[data-tour="expenses-pacing"]',
+      title: 'Pacing and cash flow',
+      body: 'The days left in the month, what you moved into savings, and net cash flow: your income less everything that went out.',
+      needs: ['trackOnly'],
     },
     {
       id: 'score',
@@ -259,6 +293,7 @@ const expenses: TourChapter = {
       target: '[data-tour="expenses-score"]',
       title: 'Month score',
       body: 'How closely this month is following your plan, separate from how the plan itself is built. The switch hides any panel you do not want; its heading stays so you can bring it back.',
+      needs: ['budgetLinked'],
     },
     {
       id: 'bank',
@@ -273,12 +308,21 @@ const expenses: TourChapter = {
       target: '[data-tour="expenses-commitments"]',
       title: 'Bills still to come',
       body: 'Recurring bills this month has not seen yet, worked out from your earlier months, and what stays free to spend once they are paid.',
+      needs: ['budgetLinked'],
+    },
+    {
+      id: 'commitments-track',
+      target: '[data-tour="expenses-commitments"]',
+      title: 'Bills still to come',
+      body: 'Recurring bills this month has not seen yet, worked out from your earlier months, so a regular payment never arrives as a surprise.',
+      needs: ['trackOnly'],
     },
     {
       id: 'warnings',
       target: '[data-tour="expenses-warnings"]',
       title: 'Budget warnings',
       body: 'Categories at 80% of their budget or past it. Press one to filter the transactions below to exactly what made it that high.',
+      needs: ['budgetLinked'],
     },
     {
       id: 'insights',
@@ -292,6 +336,15 @@ const expenses: TourChapter = {
       target: '[data-tour="expenses-sections"]',
       title: 'Needs, wants and savings',
       body: 'Each part of your plan against what you have spent in it. Below, a six-month trend splits the same way, and your top categories count real spending only.',
+      needs: ['budgetLinked'],
+    },
+    {
+      id: 'sections-track',
+      before: onTab('overview'),
+      target: '[data-tour="expenses-sections"]',
+      title: 'Needs, wants and savings',
+      body: 'What this month has gone on needs and wants, and what you moved into savings. Below, a six-month trend splits the same way, and your top categories count real spending only.',
+      needs: ['trackOnly'],
     },
     {
       id: 'catbudgets',
@@ -300,6 +353,7 @@ const expenses: TourChapter = {
       title: 'Every category’s budget',
       body: 'Spent, left and the budget for each category, with a status label. Sort by most spent, closest to limit, section or name; the sparkle asks AI about one.',
       hint: 'Choose “Closest to limit” in the Sort menu.',
+      needs: ['budgetLinked'],
     },
     {
       id: 'search',
@@ -353,7 +407,16 @@ const expenses: TourChapter = {
       body: 'Spending so far against the even pace that ends exactly on budget, and where today’s rate is heading. Switch between daily, weekly and a twelve-month view.',
       hint: 'Press Weekly, then Monthly.',
       before: onTab('analytics'),
-      needs: ['data'],
+      needs: ['data', 'budgetLinked'],
+    },
+    {
+      id: 'timeline-track',
+      target: '[data-tour="expenses-timeline"]',
+      title: 'Spending timeline',
+      body: 'How this month’s spending has added up, and where today’s rate is heading. Switch between daily, weekly and a twelve-month view.',
+      hint: 'Press Weekly, then Monthly.',
+      before: onTab('analytics'),
+      needs: ['data', 'trackOnly'],
     },
     {
       id: 'heatmap',
@@ -393,6 +456,16 @@ const expenses: TourChapter = {
       body: 'Spending logged as it happens, roughly in step with the month, with a daily amount you can trust. This is an example, not a target.',
       output: ExpensesGood,
       before: onTab('overview'),
+      needs: ['budgetLinked'],
+    },
+    {
+      id: 'good-track',
+      target: '[data-tour="expenses-kpis"]',
+      title: 'What good looks like',
+      body: 'Spending logged as it happens, so the month’s total, its daily average and where the money went are always current. This is an example, not a target.',
+      output: ExpensesGoodTrack,
+      before: onTab('overview'),
+      needs: ['trackOnly'],
     },
   ],
 };
