@@ -1,18 +1,16 @@
+import type { RefObject } from 'react';
 import type { VoiceControls } from '../../lib/voice/useVoiceConversation';
 import type { VoiceEnd } from '../../lib/voice/conversation';
-import { VOICE_LANGUAGES, isVoiceLangCode, voiceLanguage, type VoiceLangCode } from '../../lib/voice/languages';
+import { voiceLanguage, type VoiceLangCode } from '../../lib/voice/languages';
+import { VoiceLangSelect } from './VoiceLangSelect';
+import { VoiceStage } from './VoiceStage';
 
 /**
- * The strip above the chat composer while a voice conversation runs: what it is
- * doing, what it has heard, which language it listens in, and how to stop.
+ * Voice in the chat. While a conversation runs it fills the screen
+ * (VoiceStage.tsx); once it ends, the strip above the composer says why when
+ * there is something to say, and keeps the language picker in reach.
  * Styles live in the panel's stylesheet (AiPanel.tsx, `.fx-ai-voice*`).
  */
-
-const PHASE_TEXT = {
-  listening: 'Listening… say “stop” to finish',
-  thinking: 'Getting your answer…',
-  speaking: 'Reading the answer aloud…',
-} as const;
 
 function endText(reason: VoiceEnd, lang: VoiceLangCode): string | null {
   switch (reason) {
@@ -45,49 +43,23 @@ export function MicIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-export function VoiceBar({ voice, id }: { voice: VoiceControls; id: string }) {
+export function VoiceBar({ voice, id, returnFocus }: { voice: VoiceControls; id: string; returnFocus?: RefObject<HTMLElement | null> }) {
   const { state, active, lang } = voice;
-  const ended = !active && state.ended ? endText(state.ended, lang) : null;
+  if (active) return <VoiceStage voice={voice} id={id} returnFocus={returnFocus} />;
+  const ended = state.ended ? endText(state.ended, lang) : null;
   const muted = state.muted ? voiceLanguage(state.muted).name : null;
-  if (!active && !ended) return null;
+  if (!ended) return null;
 
   return (
     <div className="fx-ai-voice" role="group" aria-label="Voice conversation">
       <div className="fx-ai-voice-row">
-        <p className="fx-ai-voice-status" role="status">
-          {active ? (
-            <>
-              <span className={`fx-ai-voice-dot is-${state.phase}`} aria-hidden="true" />
-              {state.phase === 'idle' ? '' : PHASE_TEXT[state.phase]}
-            </>
-          ) : ended}
-        </p>
+        <p className="fx-ai-voice-status" role="status">{ended}</p>
         {/* Reachable after an ending too: "not available in Tamil" must leave a way to pick another language. */}
-        <label className="fx-sr-only" htmlFor={`${id}-voice-lang`}>Language you speak</label>
-        <select
-          id={`${id}-voice-lang`}
-          className="fx-ai-voice-lang"
-          value={lang}
-          onChange={(e) => { if (isVoiceLangCode(e.target.value)) voice.setLang(e.target.value); }}
-        >
-          {VOICE_LANGUAGES.map((l) => (
-            <option key={l.code} value={l.code} lang={l.code}>
-              {l.own === l.name ? l.name : `${l.own} · ${l.name}`}
-            </option>
-          ))}
-        </select>
+        <VoiceLangSelect voice={voice} id={id} className="fx-ai-voice-lang" />
       </div>
-      {!active && (
-        <button type="button" className="fx-ai-ghost fx-ai-voice-dismiss" onClick={voice.dismiss}>Dismiss</button>
-      )}
-      {active && state.partial && (
-        <p className="fx-ai-voice-heard" lang={lang}>“{state.partial}”</p>
-      )}
+      <button type="button" className="fx-ai-ghost fx-ai-voice-dismiss" onClick={voice.dismiss}>Dismiss</button>
       {muted && (
         <p className="fx-ai-voice-note">Answers in {muted} can’t be read aloud on this device, so they stay on screen. Adding a {muted} voice in your phone’s speech settings turns this on.</p>
-      )}
-      {active && (
-        <p className="fx-ai-voice-note">Your phone or browser’s speech service turns your voice into text. FinatriX never receives the audio.</p>
       )}
     </div>
   );

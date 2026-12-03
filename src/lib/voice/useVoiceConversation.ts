@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { startConversation, IDLE, type Conversation, type VoiceEnd, type VoiceReply, type VoiceSnapshot } from './conversation';
 import { deviceCanListen, loadVoiceEngine, type VoiceEngine } from './engine';
 import { loadVoiceLang, saveVoiceLang, type VoiceLangCode } from './languages';
+import { cueFor, playCue, primeChimes } from './cues';
+import { VoiceLiveFeed, type VoiceLive } from './ribbon';
 
 export interface VoiceControls {
   /** Whether to show the mic button at all. */
@@ -15,6 +17,8 @@ export interface VoiceControls {
   stop: (reason?: VoiceEnd) => void;
   /** Forget the last "why it ended" line. */
   dismiss: () => void;
+  /** Microphone level and spoken-word progress, written as they arrive and read by the voice screen each frame. */
+  live: VoiceLive;
 }
 
 /**
@@ -25,7 +29,21 @@ export interface VoiceControls {
 export function useVoiceConversation(ask: (question: string) => Promise<VoiceReply | null>): VoiceControls {
   const [canListen] = useState(deviceCanListen);
   const [lang, setLangState] = useState(loadVoiceLang);
-  const [state, setState] = useState<VoiceSnapshot>(IDLE);
+  const [state, setStateRaw] = useState<VoiceSnapshot>(IDLE);
+  const [live] = useState(() => new VoiceLiveFeed());
+
+  // Every change of state goes through here, so each gets its chime and tap once.
+  const shown = useRef<VoiceSnapshot>(IDLE);
+  const setState = useCallback((next: VoiceSnapshot) => {
+    const prev = shown.current;
+    shown.current = next;
+    if (next.phase !== prev.phase) {
+      if (next.phase === 'listening') live.newTurn();
+      if (next.phase === 'speaking') live.newAnswer();
+    }
+    playCue(cueFor(prev, next));
+    setStateRaw(next);
+  }, [live]);
 
   const askRef = useRef(ask);
   const langRef = useRef(lang);
@@ -55,7 +73,7 @@ export function useVoiceConversation(ask: (question: string) => Promise<VoiceRep
     }
     convo.current?.stop(reason);
     convo.current = null;
-  }, []);
+  }, [setState]);
 
   const begin = useCallback((engine: VoiceEngine) => {
     convo.current?.stop('user');
@@ -63,15 +81,18 @@ export function useVoiceConversation(ask: (question: string) => Promise<VoiceRep
       engine,
       lang: () => langRef.current,
       ask: (q) => askRef.current(q),
+      onLevel: (level) => live.heard(level, performance.now()),
+      onWord: (start) => live.said(start, performance.now()),
       onChange: (s) => {
         setState(s);
         if (s.phase === 'idle' && convo.current === c) convo.current = null;
       },
     });
     convo.current = c;
-  }, []);
+  }, [live, setState]);
 
   const start = useCallback(() => {
+    primeChimes();
     const ready = engineRef.current;
     if (ready) {
       ready.prime();
@@ -92,7 +113,7 @@ export function useVoiceConversation(ask: (question: string) => Promise<VoiceRep
         waiting.current = false;
         setState({ ...IDLE, ended: 'unavailable' });
       });
-  }, [begin]);
+  }, [begin, setState]);
 
   const setLang = useCallback((code: VoiceLangCode) => {
     saveVoiceLang(code);
@@ -101,7 +122,9 @@ export function useVoiceConversation(ask: (question: string) => Promise<VoiceRep
     convo.current?.relisten();
   }, []);
 
-  const dismiss = useCallback(() => setState((s) => (s.phase === 'idle' ? IDLE : s)), []);
+  const dismiss = useCallback(() => {
+    if (shown.current.phase === 'idle') setState(IDLE);
+  }, [setState]);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -117,5 +140,5 @@ export function useVoiceConversation(ask: (question: string) => Promise<VoiceRep
     };
   }, [stop]);
 
-  return { canListen, lang, setLang, state, active: state.phase !== 'idle', start, stop, dismiss };
+  return { canListen, lang, setLang, state, active: state.phase !== 'idle', start, stop, dismiss, live };
 }

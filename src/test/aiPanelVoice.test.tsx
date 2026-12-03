@@ -140,7 +140,7 @@ describe('voice in FinatriX AI', () => {
     expect(screen.getByRole('button', { name: 'Talk hands-free' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('shows what it hears, the language it listens in, and stops on a tap', async () => {
+  it('opens the voice screen with what it hears and the language it listens in, and stops on a tap', async () => {
     localStorage.setItem('fx_ai_consent', '1');
     let release: ((o: ListenOutcome) => void) | null = null;
     const listen = engine.listen;
@@ -153,17 +153,25 @@ describe('voice in FinatriX AI', () => {
       renderPanel();
       const mic = screen.getByRole('button', { name: 'Talk hands-free' });
       fireEvent.click(mic);
-      expect(await screen.findByText('“खाने पर कितना”')).toBeInTheDocument();
-      expect(screen.getByText(/Listening/)).toBeInTheDocument();
+      const stage = await screen.findByRole('dialog', { name: 'Ask FinatriX' });
+      await waitFor(() => expect(stage.querySelector('.fx-voice-tx')).toHaveTextContent('खाने पर कितना'));
+      expect(stage).toHaveTextContent('Listening');
       expect(mic).toHaveAttribute('aria-pressed', 'true');
+      // The chat behind is out of reach while the voice screen shows.
+      expect(mic.closest('[inert]')).not.toBeNull();
+      expect(screen.getByRole('button', { name: 'Stop talking' })).toHaveFocus();
 
       const picker = screen.getByLabelText('Language you speak') as HTMLSelectElement;
       expect(picker.options).toHaveLength(11);
       fireEvent.change(picker, { target: { value: 'hi-IN' } });
       expect(localStorage.getItem('fx_voice_lang')).toBe('hi-IN');
 
-      fireEvent.click(mic);
+      // Escape ends the conversation, not the chat.
+      fireEvent.keyDown(window, { key: 'Escape' });
       await waitFor(() => expect(mic).toHaveAttribute('aria-pressed', 'false'));
+      expect(screen.queryByRole('dialog', { name: 'Ask FinatriX' })).toBeNull();
+      expect(screen.getByLabelText(/Ask FinatriX AI/i)).toBeInTheDocument();
+      expect(mic).toHaveFocus();
       expect(h.questions).toHaveLength(0);
     } finally {
       engine.listen = listen;

@@ -185,16 +185,24 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
   // The page behind is out of reach for swipe-driven screen readers too.
   useInertOutside(cardRef);
 
+  // Whether the full-screen voice mode is open, and the mic that opened it.
+  const voiceOn = useRef(false);
+  const micRef = useRef<HTMLButtonElement>(null);
+
   // Escape closes; Tab is trapped inside the dialog.
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         ev.preventDefault();
+        // The full-screen voice mode takes Escape itself: it ends the conversation, not the chat.
+        if (voiceOn.current) return;
         if (confirmClear) { setConfirmClear(false); return; }
         onClose();
         return;
       }
       if (ev.key !== 'Tab') return;
+      // The voice screen keeps Tab to its own controls.
+      if (voiceOn.current) return;
       const nodes = cardRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
       if (!nodes || nodes.length === 0) return;
       const list = Array.from(nodes).filter((n) => n.offsetParent !== null || n === document.activeElement);
@@ -425,6 +433,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
       failed: reply.failed === true,
     };
   });
+  useLayoutEffect(() => { voiceOn.current = voice.active; });
   // Voice is offered to signed-in users only: a guest gets setup help, which
   // is quicker to tap than to say, and the consent below is about AI answers.
   const canTalk = voice.canListen && !!uid && configured;
@@ -630,7 +639,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
           </div>
         )}
 
-        {canTalk && <VoiceBar voice={voice} id={id} />}
+        {canTalk && <VoiceBar voice={voice} id={id} returnFocus={micRef} />}
 
         <form
           className="fx-ai-composer"
@@ -656,6 +665,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
           />
           {canTalk && (
             <button
+              ref={micRef}
               type="button"
               className={`fx-ai-mic${voice.active ? ' is-on' : ''}`}
               onClick={startVoice}
@@ -1188,14 +1198,9 @@ const PANEL_STYLES = `
 .fx-ai-voice{margin:0 12px;padding:10px 12px 8px;border-top:1px solid var(--hair2);flex-shrink:0;}
 .fx-ai-voice-row{display:flex;align-items:center;justify-content:space-between;gap:10px;}
 .fx-ai-voice-status{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;font-weight:600;color:var(--ink2);min-width:0;}
-.fx-ai-voice-dot{width:8px;height:8px;border-radius:50%;background:var(--ink3);flex-shrink:0;}
-.fx-ai-voice-dot.is-listening{background:var(--red);animation:fxAiBlink 1.4s infinite ease-in-out both;}
-.fx-ai-voice-dot.is-thinking,.fx-ai-voice-dot.is-speaking{background:var(--gold);}
-@media (prefers-reduced-motion: reduce){.fx-ai-voice-dot.is-listening{animation:none;}}
 .fx-ai-voice-lang{flex-shrink:0;max-width:52%;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--fill-13);
   background:var(--fill-04);color:var(--ink);font-family:inherit;font-size:max(12.5px, var(--field-min-fs));}
 .fx-ai-voice-lang:focus-visible{outline:2px solid var(--gold);outline-offset:1px;}
-.fx-ai-voice-heard{margin:6px 0 0;font-size:13px;line-height:1.45;color:var(--ink);overflow-wrap:anywhere;}
 .fx-ai-voice-note{margin:6px 0 0;font-size:11px;line-height:1.45;color:var(--ink3);}
 .fx-ai-voice-dismiss{margin-top:4px;min-height:44px;padding-left:0;}
 .fx-ai-report{align-self:flex-start;min-height:24px;padding:2px 4px;border:none;background:none;

@@ -30,6 +30,10 @@ export interface VoiceSnapshot {
   phase: VoicePhase;
   /** What the recogniser has heard so far this turn. */
   partial: string;
+  /** The question being answered, while it is thought about and answered. */
+  question: string;
+  /** The answer being read aloud, exactly as it is spoken. */
+  reply: string;
   ended: VoiceEnd | null;
   /** A reply could not be read aloud in this language; it stays on screen. */
   muted: VoiceLangCode | null;
@@ -42,7 +46,7 @@ export interface VoiceSnapshot {
  */
 export const LISTEN_LIMIT_MS = 45_000;
 
-export const IDLE: VoiceSnapshot = { phase: 'idle', partial: '', ended: null, muted: null };
+export const IDLE: VoiceSnapshot = { phase: 'idle', partial: '', question: '', reply: '', ended: null, muted: null };
 
 export interface VoiceReply {
   /** The reply as it should be spoken (speechText.ts). */
@@ -58,6 +62,10 @@ export interface ConversationOptions {
   /** Sends the question through the chat. `null` means it was not sent (the consent card, say). */
   ask: (question: string) => Promise<VoiceReply | null>;
   onChange: (snapshot: VoiceSnapshot) => void;
+  /** The microphone's loudness while listening, 0–1 (VoiceEngine.listen). */
+  onLevel?: (level: number) => void;
+  /** Where the word being spoken starts in the reply (VoiceEngine.speak). */
+  onWord?: (start: number) => void;
 }
 
 export interface Conversation {
@@ -66,7 +74,7 @@ export interface Conversation {
   relisten(): void;
 }
 
-export function startConversation({ engine, lang, ask, onChange }: ConversationOptions): Conversation {
+export function startConversation({ engine, lang, ask, onChange, onLevel, onWord }: ConversationOptions): Conversation {
   let stopped = false;
   let restart = false;
   const state: VoiceSnapshot = { ...IDLE };
@@ -80,12 +88,12 @@ export function startConversation({ engine, lang, ask, onChange }: ConversationO
     stopped = true;
     engine.cancelListening();
     engine.cancelSpeaking();
-    set({ phase: 'idle', partial: '', ended: reason });
+    set({ phase: 'idle', partial: '', question: '', reply: '', ended: reason });
   };
 
   const run = async () => {
     while (!stopped) {
-      set({ phase: 'listening', partial: '', ended: null });
+      set({ phase: 'listening', partial: '', question: '', reply: '', ended: null });
       let timedOut = false;
       const limit = setTimeout(() => {
         timedOut = true;
@@ -93,6 +101,8 @@ export function startConversation({ engine, lang, ask, onChange }: ConversationO
       }, LISTEN_LIMIT_MS);
       const heard = await engine.listen(lang(), (text) => {
         if (!stopped) set({ partial: text });
+      }, (level) => {
+        if (!stopped) onLevel?.(level);
       });
       clearTimeout(limit);
       if (stopped) return;
@@ -118,7 +128,7 @@ export function startConversation({ engine, lang, ask, onChange }: ConversationO
         return;
       }
 
-      set({ phase: 'thinking', partial: heard.text });
+      set({ phase: 'thinking', partial: heard.text, question: heard.text });
       let reply: VoiceReply | null;
       try {
         reply = await ask(heard.text);
@@ -131,9 +141,11 @@ export function startConversation({ engine, lang, ask, onChange }: ConversationO
         return;
       }
 
-      set({ phase: 'speaking', partial: '' });
+      set({ phase: 'speaking', partial: '', reply: reply.spoken });
       const voice = speechLangFor(reply.spoken, lang());
-      const said = await engine.speak(reply.spoken, voice);
+      const said = await engine.speak(reply.spoken, voice, (start) => {
+        if (!stopped) onWord?.(start);
+      });
       if (stopped) return;
       if (said === 'unsupported-language' || said === 'unavailable') set({ muted: voice });
       if (reply.failed) {
