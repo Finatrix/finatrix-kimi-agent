@@ -210,6 +210,7 @@ export async function listSavedJobs(userId: string): Promise<JobRow[]> {
       .eq('user_id', userId)
       .eq('is_saved', true)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .range(i * PAGE, i * PAGE + PAGE - 1);
     if (error) throw mapSupabaseError(error, 'Loading saved jobs');
     const rows = (data ?? []) as JobRow[];
