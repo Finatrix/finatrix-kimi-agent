@@ -277,7 +277,11 @@ body.fx-has-add-fab .fx-tools .wrap { padding-bottom: calc(18px + var(--ctl-h-lg
 /* ---- Mobile bottom navigation (<768px) ---- */
 .fx-tools { --fx-bottomnav-h: 0px; }
 @media(max-width:767px){ .fx-tools { --fx-bottomnav-h: 60px; } }
-.fx-mobnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-mobilenav); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; gap: 2px; padding: 6px 6px calc(6px + var(--fx-safe-bottom)); background: var(--nav-solid); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--hair); }
+.fx-mobnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-mobilenav); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; gap: 2px; padding: 6px 6px calc(6px + var(--fx-safe-bottom)); background: var(--surface-base); background: color-mix(in srgb, var(--nav-solid), var(--surface-base) 75%); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--hair); }
+/* The tab bar sits over the page's biggest figures. At the app bar's 72% they
+   showed through as ghosted numbers (m134), so it is about 93% opaque: still
+   a material, no longer a window. Opaque where color-mix is unknown, and under
+   reduced transparency (where --nav-solid is the surface itself). */
 .fx-mobnav-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 48px; padding: 5px 2px; border: none; background: none; border-radius: 12px; font-family: inherit; font-size: 11px; font-weight: 600; letter-spacing: -.01em; color: color-mix(in srgb, var(--ink) 62%, transparent); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: color .2s var(--ease-out), background .2s var(--ease-out); }
 .fx-mobnav-item svg { opacity: .9; }
 /* Equal columns (minmax(0,1fr) above) even when a label is wider than its

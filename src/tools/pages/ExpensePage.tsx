@@ -12,7 +12,7 @@ import {
   getChartTheme, getSectionFills, type SectionSeriesKey,
 } from '../lib/chartTheme';
 import { useCurrency } from '../CurrencyContext';
-import { PageHead, ToolFoot } from '../ui/common';
+import { PageHead } from '../ui/common';
 import { ExpenseRecordReview } from '../ui/ExpenseRecordReview';
 import { ResultExplainer } from '../ui/ResultExplainer';
 import { Icon, type IconName } from '../ui/Icon';
@@ -1341,10 +1341,8 @@ export default function ExpensePage() {
           under, exactly like that button. */}
       {flatCats.length > 0 && <AddExpenseFab onAdd={openAdd} />}
 
-      <ToolFoot>
-        Educational tools — not financial advice · <a href="/privacy" target="_top">Privacy</a> ·{' '}
-        <a href="/terms" target="_top">Terms</a> · Built with care by <b>FinatriX</b>
-      </ToolFoot>
+      {/* No footer of its own: the tool's guide below the page closes with
+          the footer line (ToolEducation), and two in a row repeated it (m133). */}
     </div>
     </AiMonthScope>
   );

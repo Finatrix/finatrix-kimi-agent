@@ -5,7 +5,7 @@ import { useCurrency } from '../CurrencyContext';
 import { getJSON, setJSON, onLocalWrite } from '../lib/storage';
 import { currentMonth, monthLabel, nextMonthUnclamped, prevMonth } from '../lib/month';
 import { MonthNav } from '../ui/MonthNav';
-import { PageHead, ToolFoot } from '../ui/common';
+import { PageHead } from '../ui/common';
 import { ResultExplainer } from '../ui/ResultExplainer';
 import { Icon } from '../ui/Icon';
 import { ExportMenu } from '../ui/ExportMenu';
@@ -742,10 +742,7 @@ export default function BudgetPage() {
       {/* The year's carry-over. It reads the same store this page writes, so
           it is never stale. Docked on wider screens; on a phone a button here. */}
       <WalletDock items={spend} cats={view.active} budgetStore={allRef.current} month={month} />
-
-      <ToolFoot>
-        Built with care by <b>FinatriX</b> · Educational tool, not financial advice
-      </ToolFoot>
+      {/* No footer of its own: ToolEducation, below the page, carries it (m133). */}
     </div>
     </AiMonthScope>
   );

@@ -347,6 +347,8 @@ const STYLES = `
 .fx-cmdk-close{flex:0 0 auto;font-family:var(--mono,ui-monospace,monospace);font-size:11px;
   letter-spacing:.06em;color:var(--ink3);background:var(--fill-05);border:1px solid var(--hair2);
   border-radius:6px;padding:4px 8px;cursor:pointer;min-height:24px;}
+/* A finger needs the full 44px target; a mouse keeps the compact key-cap. */
+@media (pointer:coarse){.fx-cmdk-close{min-height:44px;min-width:44px;}}
 @media (hover: hover) and (pointer: fine){
 .fx-cmdk-close:hover{color:var(--ink);}}
 .fx-cmdk-close:focus-visible,.fx-cmdk-input:focus-visible{box-shadow:var(--ring-gold);border-radius:6px;}
