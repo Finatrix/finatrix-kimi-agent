@@ -298,9 +298,9 @@ export default function DashboardPage() {
               sub={snap.monthlySetAside ? `${cfmt(snap.monthlySetAside)} of it saved or invested` : undefined}
             />
             <StatCell
-              label="Income less spending"
+              label="Income less money out"
               value={snap.netCashflow != null ? cfmt(snap.netCashflow) : '—'}
-              sub={snap.netCashflow != null ? 'Before savings and transfers' : undefined}
+              sub={snap.netCashflow != null ? 'After savings and transfers' : undefined}
             />
           </div>
         ) : (
@@ -347,7 +347,7 @@ export default function DashboardPage() {
       {snap.hasAnyData && <div className="fx-dash-grid" data-tour="dashboard-cards">
         {/* Cashflow */}
         {snap.income != null ? (
-          <CardShell eyebrow="Income less spending" href="/tools/budget" cta="Budget">
+          <CardShell eyebrow="Income less money out" href="/tools/budget" cta="Budget">
             <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-.02em', color: 'var(--ink)' }}>
               {snap.netCashflow != null ? cfmt(snap.netCashflow) : cfmt(snap.income)}
             </div>
