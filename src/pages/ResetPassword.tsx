@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
-import AuthShell, { Field, PrimaryButton, Notice } from '../components/AuthShell';
+import AuthShell, { Field, PrimaryButton, Notice, FormError } from '../components/AuthShell';
 import CaptchaCheck, { type CaptchaHandle } from '../components/CaptchaCheck';
 
 /** Matches the minimum enforced at sign-up, so the two never disagree. */
@@ -40,6 +40,7 @@ export default function ResetPassword() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<'password' | 'confirm' | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const captcha = useRef<CaptchaHandle>(null);
@@ -47,9 +48,15 @@ export default function ResetPassword() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (password.length < MIN_PASSWORD_LENGTH)
+    setErrorField(null);
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setErrorField('password');
       return setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-    if (password !== confirm) return setError('Passwords do not match.');
+    }
+    if (password !== confirm) {
+      setErrorField('confirm');
+      return setError('Passwords do not match.');
+    }
 
     setBusy(true);
     const { error } = await updatePassword(password);
@@ -128,11 +135,13 @@ export default function ResetPassword() {
           </Link>
         }
       >
-        {error && <Notice kind="error">{error}</Notice>}
         <form onSubmit={onSubmit}>
           <Field
             label="New password"
             type="password"
+            name="new-password"
+            aria-invalid={errorField === 'password' || undefined}
+            aria-describedby={error && errorField === 'password' ? 'reset-error' : undefined}
             autoComplete="new-password"
             required
             minLength={MIN_PASSWORD_LENGTH}
@@ -143,6 +152,9 @@ export default function ResetPassword() {
           <Field
             label="Confirm new password"
             type="password"
+            name="confirm-password"
+            aria-invalid={errorField === 'confirm' || undefined}
+            aria-describedby={error && errorField === 'confirm' ? 'reset-error' : undefined}
             autoComplete="new-password"
             required
             minLength={MIN_PASSWORD_LENGTH}
@@ -150,6 +162,7 @@ export default function ResetPassword() {
             onChange={(e) => setConfirm(e.target.value)}
             placeholder="Re-enter password"
           />
+          {error && <FormError id="reset-error">{error}</FormError>}
           <PrimaryButton type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Save new password'}
           </PrimaryButton>
@@ -181,7 +194,12 @@ export default function ResetPassword() {
         <Field
           label="Email"
           type="email"
-          autoComplete="email"
+          name="email"
+          inputMode="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoComplete="username"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}

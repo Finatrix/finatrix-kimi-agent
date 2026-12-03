@@ -548,7 +548,7 @@ export default function ToolsLayout() {
                 from it: "Tour this page" (the breadcrumb and Back are
                 website chrome; the system BACK replaces them there). */}
             <div className="fx-crumbrow">
-              <Breadcrumb parent={{ label: 'Money tools', to: '/tools' }} current={activeTool === 'dashboard' ? 'Dashboard' : activeTool === 'reports' ? 'Reports' : activeTool === 'calendar' ? 'Calendar' : activeTool === 'moneycalendar' ? 'Money calendar' : activeTool === 'subscriptions' ? 'Subscriptions' : activeTool === 'groups' ? 'Groups' : activeTool === 'splits' ? 'Splits' : activeTool === 'locker' ? 'Bill locker' : activeTool === 'settings' ? 'Settings' : activeTool === 'all' ? 'All tools' : (TOOLS.find((t) => t.id === activeTool)?.name ?? 'Tools')} />
+              <Breadcrumb parent={{ label: 'Money tools', to: '/tools' }} current={activeTool === 'dashboard' ? 'Dashboard' : activeTool === 'reports' ? 'Reports' : activeTool === 'calendar' ? 'Calendar' : activeTool === 'moneycalendar' ? 'Money calendar' : activeTool === 'subscriptions' ? 'Subscriptions' : activeTool === 'groups' ? 'Groups' : activeTool === 'splits' ? 'Splits' : activeTool === 'locker' ? 'Bill locker' : activeTool === 'settings' ? 'Settings' : activeTool === 'all' ? 'All tools' : activeTool === 'reference' ? 'Reference' : (TOOLS.find((t) => t.id === activeTool)?.name ?? 'Tools')} />
               <div className="fx-crumbrow-end">
                 {ready && <TourPageButton />}
                 <span data-web-only className="fx-crumbrow-back"><BackButton /></span>

@@ -112,6 +112,13 @@ export default function GroupsPage() {
               ? 'A group lives on FinatriX’s servers so every member’s phone sees the same thing. Your personal expenses stay private.'
               : 'This copy of FinatriX isn’t connected to a backend, so groups can’t be used here.'}
           </p>
+          {configured && (
+            <ul className="note" style={{ maxWidth: 400, margin: '0 auto 16px', textAlign: 'left', paddingLeft: 20 }}>
+              <li>Make a group for your family, partner or flat, and invite people with a code.</li>
+              <li>Everyone adds spending from their own phone, and the group sees it as it happens.</li>
+              <li>Only what you add to a group is shared. Your own budget and expenses stay private.</li>
+            </ul>
+          )}
           {configured && <Link to={signInHref} className="btn btn-sm" style={{ textDecoration: 'none' }}>Sign in</Link>}
         </div>
         <Foot />

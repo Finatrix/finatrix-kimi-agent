@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Breadcrumb } from './Breadcrumb';
 import AppearanceMenu from './AppearanceMenu';
@@ -75,10 +75,10 @@ export function Field({
         {isPassword && (
           <button
             type="button"
-            tabIndex={-1}
             onClick={() => setShow((s) => !s)}
-            aria-label={show ? 'Hide password' : 'Show password'}
-            className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink transition-colors"
+            aria-label="Show password"
+            aria-pressed={show}
+            className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
@@ -196,6 +196,27 @@ export function Notice({
       className={`mb-5 border ${tint} rounded-xl px-4 py-3 text-[13px] leading-relaxed text-ink`}
     >
       {children}
+    </div>
+  );
+}
+
+/**
+ * A form's error, shown where the person is looking: next to the submit button,
+ * not at the top of the card where a phone has already scrolled past it.
+ *
+ * It announces itself (`role="alert"`) and, because the message can land off
+ * screen on a short viewport, scrolls itself into view. The scroll is `instant`:
+ * the page is `scroll-behavior: smooth`, and a smooth scroll is cancelled by the
+ * iOS keyboard closing. Fields point at it with `aria-describedby={id}`.
+ */
+export function FormError({ id, children }: { id: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, [children]);
+  return (
+    <div ref={ref} id={id}>
+      <Notice kind="error">{children}</Notice>
     </div>
   );
 }
