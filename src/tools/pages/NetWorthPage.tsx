@@ -474,6 +474,9 @@ function Trend({ series, cfmt, cfmtSh }: {
       </div>
       <details className="nw-table-toggle">
         <summary>View as a table</summary>
+        {/* Scrolls inside the card on a narrow phone instead of pushing the
+            whole page sideways (M40). Focusable so it scrolls by keyboard. */}
+        <div className="nw-table-wrap" role="region" aria-label="Net worth by month, table" tabIndex={0}>
         <table className="nw-table">
           <caption className="sr-only">Net worth by month</caption>
           <thead>
@@ -490,6 +493,7 @@ function Trend({ series, cfmt, cfmtSh }: {
             ))}
           </tbody>
         </table>
+        </div>
       </details>
     </div>
   );
@@ -804,7 +808,9 @@ const STYLES = `
 .fx-tools .nw-trend-svg{width:100%;height:140px;display:block;flex:1 1 auto;min-width:0;}
 .fx-tools .nw-table-toggle{margin-top:12px;}
 .fx-tools .nw-table-toggle summary{font-size:12.5px;color:var(--ink2);cursor:pointer;}
+.fx-tools .nw-table-wrap{overflow-x:auto;max-width:100%;}
 .fx-tools .nw-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px;}
+.fx-tools .nw-table td{white-space:nowrap;}
 .fx-tools .nw-table th,.fx-tools .nw-table td{text-align:right;padding:6px 8px;border-top:1px solid var(--hair2);}
 .fx-tools .nw-table thead th,.fx-tools .nw-table tbody th{text-align:left;color:var(--ink2);font-weight:600;}
 
@@ -829,8 +835,10 @@ const STYLES = `
 .fx-tools .nw-row-main{display:flex;flex-direction:column;min-width:0;flex:1 1 120px;}
 .fx-tools .nw-row-name{font-size:13.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .fx-tools .nw-row-meta{font-size:11.5px;color:var(--ink3);}
-.fx-tools .nw-row-field{flex:0 0 132px;}
-.fx-tools .nw-row-field .fi-sm{text-align:right;}
+/* Grows with the row (and fills its own line once the row wraps), so a large
+   balance is not cut off in a fixed 110px box (m76). */
+.fx-tools .nw-row-field{flex:1 1 132px;min-width:132px;max-width:240px;}
+.fx-tools .nw-row-field .fi-sm{width:100%;text-align:right;}
 .fx-tools .nw-row-del{flex:0 0 auto;color:var(--ink3);background:none;border:0;cursor:pointer;
   min-width:32px;min-height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;}
 @media (hover: hover) and (pointer: fine){
@@ -858,5 +866,13 @@ const STYLES = `
 @media(max-width:760px){
   .fx-tools .nw-kpis{grid-template-columns:1fr;}
   .fx-tools .nw-sheet{grid-template-columns:1fr;}
+}
+/* Phones: name and delete on the first line, the balance across the whole
+   second line — so a large balance has room to be read in full (m76). */
+@media(max-width:480px){
+  .fx-tools .nw-row-main{flex:1 1 0;}
+  .fx-tools .nw-row-del{order:1;}
+  .fx-tools .nw-row-field{order:2;flex:1 1 100%;max-width:none;padding-left:26px;}
+  .fx-tools .nw-row-confirm{order:3;flex:1 1 100%;justify-content:flex-end;}
 }
 `;
