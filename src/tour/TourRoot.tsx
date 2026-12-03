@@ -320,6 +320,8 @@ interface StepRunnerProps {
 const FIRST_WAIT_MS = 4000;
 /** How long any later step waits for its target before it is skipped. */
 const STEP_WAIT_MS = 1200;
+/** Anchors on the app shell rather than on the page (search, tabs, the AI button). */
+const SHELL_ANCHOR = /data-tour="(shell-|ai-launcher")/;
 
 function StepRunner(p: StepRunnerProps) {
   const { chapter, env } = p;
@@ -387,11 +389,16 @@ function StepRunner(p: StepRunnerProps) {
         navigating.current = true;
         navigate(chapter.route);
       }
-      // Wait for the page to mount: any one of the chapter's own targets will
-      // do. Waiting on a single target stalled for the full timeout, with
-      // nothing on screen, whenever that one was absent (Expenses' review card
-      // shows only when there is something to review), so the tour looked closed.
-      const probe = chapter.steps.filter((s) => s.target && !s.route).map((s) => s.target).join(', ');
+      // Wait for the page to mount: any one of the page's own targets will do.
+      // Waiting on a single target stalled for the full timeout, with nothing
+      // on screen, whenever that one was absent (Expenses' review card shows
+      // only when there is something to review), so the tour looked closed.
+      // The shell's anchors (app bar, tab bar) are there before the page is,
+      // so they say nothing about it.
+      const probe = chapter.steps
+        .filter((s) => s.target && !s.route && !SHELL_ANCHOR.test(s.target))
+        .map((s) => s.target)
+        .join(', ');
       if (probe) await waitForShown(probe, FIRST_WAIT_MS);
       if (!live) return;
       navigating.current = false;

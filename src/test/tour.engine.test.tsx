@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { AuthProvider } from '../context/AuthContext';
@@ -186,6 +187,31 @@ describe('tour engine — spotlight', () => {
     const started = Date.now();
     expect(await screen.findByRole('dialog', { name: 'Step a' }, { timeout: 2500 })).toBeInTheDocument();
     expect(Date.now() - started).toBeLessThan(2500);
+  });
+
+  it('waits for the page, not the shell around it, before planning the steps (M41)', async () => {
+    // The app bar's anchors exist before the page mounts. Had they counted as
+    // "the page is here", the page's own steps would be planned out as missing.
+    function LatePage() {
+      const [shown, setShown] = useState(false);
+      useEffect(() => { const t = setTimeout(() => setShown(true), 300); return () => clearTimeout(t); }, []);
+      return shown ? <div data-tour="t-a">Real control A</div> : null;
+    }
+    const chapter: TourChapter = {
+      ...CHAPTER,
+      steps: [step('a'), { id: 'search', target: '[data-tour="shell-search"]', title: 'Step search', body: 'Search.' }],
+    };
+    render(
+      <MemoryRouter initialEntries={['/tools/demo']}>
+        <AuthProvider>
+          <button type="button" data-tour="shell-search">Search</button>
+          <Routes><Route path="/tools/demo" element={<LatePage />} /></Routes>
+          <TourRoot request={{ kind: 'chapter', id: 'demo', step: 'a' }} onClose={vi.fn()} chapters={[chapter]} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    const first = await screen.findByRole('dialog', { name: 'Step a' }, { timeout: 2500 });
+    expect(first.textContent).toContain('/ 02');
   });
 
   it('opens on the intro scene and goes to the steps from there', async () => {
