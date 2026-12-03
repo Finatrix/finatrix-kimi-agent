@@ -28,7 +28,8 @@ for (const id of ['AU', 'SG', 'CN'] as const) describe(`${id} tool flows`, () =>
   it('requires rates instead of silently using zero or another market', () => {
     wrap(<ParkSmartPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Compare the options' }));
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('Enter both annual net rates'), 'error');
+    // m73: the error now sits by the rate fields instead of a brief pop-up.
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter both annual net rates');
     expect(screen.queryByText('Highest modeled earnings from your inputs')).toBeNull();
   });
   it('uses the unchanged earnings engine without taxing a net rate twice', () => {
@@ -50,7 +51,7 @@ for (const id of ['AU', 'SG', 'CN'] as const) describe(`${id} tool flows`, () =>
     }
     fireEvent.change(screen.getByLabelText('Parking duration'), { target: { value: '0-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Compare the options' }));
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('include an option'), 'error');
+    expect(screen.getByRole('alert')).toHaveTextContent('include an option');
   });
   it('requires comparable definitions and displays a summary without a fabricated rank', () => {
     wrap(<PeerComparePage />);

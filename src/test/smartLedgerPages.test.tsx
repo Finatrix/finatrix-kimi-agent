@@ -8,6 +8,7 @@ import ReportsPage from '../tools/pages/ReportsPage';
 import { CurrencyProvider } from '../tools/CurrencyContext';
 import { MarketProvider } from '../tools/MarketContext';
 import { ToastProvider } from '../tools/ui/Toast';
+import { formatDayLocal } from '../lib/date';
 import { currentMonth, monthLabel, prevMonth } from '../tools/lib/month';
 import { setJSON } from '../tools/lib/storage';
 import type { BudgetStore } from '../tools/lib/budget';
@@ -129,7 +130,8 @@ describe('Reports smart preparation integration', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: 'fx_expenses' }));
     });
     expect(review.getByText(/2 of 2 reports ready/)).toBeInTheDocument();
-    expect(review.getByText(/1 transactions dated/)).toHaveTextContent(`${month}-01`);
+    // Dates read in the user's format (formatDayLocal), with a singular for one transaction.
+    expect(review.getByText(/1 transaction dated/)).toHaveTextContent(formatDayLocal(`${month}-01`));
   });
 
   it('exports only checked reports with the exact selected month and source values', async () => {
