@@ -33,7 +33,7 @@ const TIME_FRAME = '7d';
 const MAX_LIMIT = 100;
 
 const COUNTRY_LABEL: Record<string, string> = {
-  in: 'India', us: 'United States', gb: 'United Kingdom', au: 'Australia',
+  in: 'India', us: 'United States', gb: 'United Kingdom', au: 'Australia', nz: 'New Zealand',
   ca: 'Canada', sg: 'Singapore', ae: 'United Arab Emirates', de: 'Germany',
 };
 
