@@ -5,6 +5,9 @@
          different colour between launch and the first painted frame. The web
          theme follows the OS until the user picks one, and so do these. -->
     <color name="fx_window_bg">#F4F2EC</color>
+    <!-- The launch splash is always the dark brand surface, in light mode too,
+         so it hands off to the dark launch intro (src/native/LaunchIntro.tsx). -->
+    <color name="fx_splash_bg">#060607</color>
     <color name="fx_gold">#D4AF37</color>
     <color name="colorPrimary">#D4AF37</color>
     <color name="colorPrimaryDark">#F4F2EC</color>
