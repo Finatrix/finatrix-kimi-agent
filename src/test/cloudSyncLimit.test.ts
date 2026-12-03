@@ -67,5 +67,24 @@ describe('tool_data size cap', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(/size limit/));
       warn.mockRestore();
     });
+
+    it('re-checks the size after merging a row another device wrote, and does not write', async () => {
+      store.set('fx_expenses', JSON.stringify([{ id: 'a', amount: 1, updatedAt: '2026-01-01T00:00:00.000Z' }]));
+      // Each key alone, and this device's own data, fit; together with the merge they do not.
+      const half = Math.floor(TOOL_DATA_MAX_BYTES * 0.6);
+      const remote = { fx_goals: 'x'.repeat(half), fx_budget: 'y'.repeat(half) };
+      const update = vi.fn();
+      const insert = vi.fn();
+      supabase.from.mockReturnValue({
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { data: remote, updated_at: '2026-01-02T00:00:00.000Z' }, error: null }) }) }),
+        update, insert,
+      });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(await pushLocalToCloud('user-1')).toBe('error');
+      expect(update).not.toHaveBeenCalled();
+      expect(insert).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/size limit/));
+      warn.mockRestore();
+    });
   });
 });
