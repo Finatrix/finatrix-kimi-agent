@@ -46,27 +46,45 @@ export function CareersProvider({ children }: { children: ReactNode }) {
   // pages swap themselves for a loading state while `loading` is true, so a refresh after a
   // save would otherwise tear down open panels and in-progress results.
   const loadedFor = useRef<string | null>(null);
+  // Which account `profile` and `resumes` belong to. State, not just the ref, so the render
+  // right after a sign-in switch can already tell the held data is someone else's.
+  const [dataFor, setDataFor] = useState<string | null>(null);
+  // The account the latest load was started for: a slower load for the previous account must
+  // not overwrite the new one's data when it finally lands.
+  const activeUser = useRef<string | null>(null);
 
   const load = useCallback(async () => {
+    activeUser.current = user?.id ?? null;
     if (!user) {
       loadedFor.current = null;
+      setDataFor(null);
       setProfile(null);
       setResumes([]);
       setError(null);
       setLoading(false);
       return;
     }
-    if (loadedFor.current !== user.id) setLoading(true);
+    if (loadedFor.current !== user.id) {
+      // A different account: drop the previous one's data before anything renders it.
+      setProfile(null);
+      setResumes([]);
+      setDataFor(null);
+      setError(null);
+      setLoading(true);
+    }
     try {
       const [p, r] = await Promise.all([getOrCreateProfile(user.id), listResumes(user.id)]);
+      if (activeUser.current !== user.id) return;
       setProfile(p);
       setResumes(r);
       setError(null);
       loadedFor.current = user.id;
+      setDataFor(user.id);
     } catch (e) {
+      if (activeUser.current !== user.id) return;
       setError(toCareersError(e));
     } finally {
-      setLoading(false);
+      if (activeUser.current === user.id) setLoading(false);
     }
   }, [user]);
 
@@ -74,7 +92,10 @@ export function CareersProvider({ children }: { children: ReactNode }) {
     if (!authLoading) void load();
   }, [authLoading, load]);
 
-  const settings = useMemo(() => resolveSettings(profile), [profile]);
+  // For the one render between "the account changed" and "its load started", the state still
+  // holds the previous account's data. Mask it instead of letting a page paint it.
+  const stale = !!user && dataFor !== user.id;
+  const settings = useMemo(() => resolveSettings(stale ? null : profile), [profile, stale]);
 
   useEffect(() => {
     setAnalyticsEnabled(settings.analyticsEnabled);
@@ -82,17 +103,26 @@ export function CareersProvider({ children }: { children: ReactNode }) {
 
   const updateSettings = useCallback(
     async (patch: Partial<CareersSettings>) => {
-      if (!user || !profile) return;
+      if (!user || !profile || stale) return;
       const next = { ...DEFAULT_SETTINGS, ...profile.settings, ...patch };
       const updated = await updateProfileMeta(user.id, { settings: next });
       setProfile(updated);
     },
-    [user, profile]
+    [user, profile, stale]
   );
 
   const value = useMemo(
-    () => ({ loading, error, profile, resumes, settings, refresh: load, setProfile, updateSettings }),
-    [loading, error, profile, resumes, settings, load, updateSettings]
+    () => ({
+      loading: loading || (stale && !error),
+      error,
+      profile: stale ? null : profile,
+      resumes: stale ? [] : resumes,
+      settings,
+      refresh: load,
+      setProfile,
+      updateSettings,
+    }),
+    [loading, stale, error, profile, resumes, settings, load, updateSettings]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

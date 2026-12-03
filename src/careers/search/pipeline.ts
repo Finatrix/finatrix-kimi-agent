@@ -13,7 +13,7 @@
 
 import type { JobSearchParams, NormalizedJob } from '../types/jobs';
 import { buildIntent, type SearchIntent } from './intent';
-import { filterJobs, type RejectedJob, type RejectReason } from './filter';
+import { filterJobs, salaryComparable, type RejectedJob, type RejectReason } from './filter';
 import type { LocationVerdict } from './locations';
 import { enrichJob, type EnrichedJob } from './normalize';
 import { quickMatchJob, type QuickMatch, type QuickMatchInput } from './quickMatch';
@@ -62,6 +62,10 @@ export interface SearchQuality {
   duplicatesRemoved: number;
   /** Stage timings in ms (observability; never blocks). */
   timings: { dedupeMs: number; matchMs: number; rankMs: number; totalMs: number };
+  /** Some job sources failed or the server flagged the search incomplete: the list may be missing jobs. */
+  partial: boolean;
+  /** Jobs kept because their salary is in another currency and was not compared with the filter. */
+  salaryUnchecked: number;
 }
 
 export interface SearchReport {
@@ -82,6 +86,9 @@ export type ProviderFetcher = (
   counts?: Record<string, number>;
   latency?: Record<string, number>;
   providersUp?: boolean;
+  /** Set by the server when a source failed, so the list may be missing jobs. */
+  partial?: boolean;
+  incomplete?: boolean;
   page: number;
 }>;
 
@@ -197,7 +204,7 @@ export async function runSearchPipeline(
   const dedupeMs = now() - t0;
 
   // 4 · Deterministic filtering (before any AI).
-  const { accepted, rejected, verdicts } = filterJobs(enriched, params, intent);
+  const { accepted, rejected, verdicts, salaryUnchecked } = filterJobs(enriched, params, intent);
 
   // 5 · Resume matching — every accepted job, no exceptions.
   const t1 = now();
@@ -220,7 +227,7 @@ export async function runSearchPipeline(
     if (remotePreferred) why.push('Remote — as you preferred');
     const graduateSuitable = params.freshersOnly && (p.job.seniority === 'intern' || p.job.employment === 'intern');
     if (graduateSuitable) why.push('Graduate / entry-level role');
-    const fit = salaryFit(p.job.salary_min, p.job.salary_max, params.salaryMin, params.salaryMax);
+    const fit = salaryComparable(p.job) ? salaryFit(p.job.salary_min, p.job.salary_max, params.salaryMin, params.salaryMax) : 0;
     if (fit > 0.5) why.push('Salary fits your range');
     const { score } = weightedScore({
       relevance: p.relevance,
@@ -243,6 +250,8 @@ export async function runSearchPipeline(
 
   // Composite search confidence: provider coverage + resume + query + classification.
   const providerIds = Object.keys(out.status);
+  const partial = out.partial === true || out.incomplete === true ||
+    providerIds.some((id) => out.status[id] === 'error');
   const okProviders = providerIds.filter((id) => out.status[id] === 'ok').length;
   const coverageConf = providerIds.length ? Math.round((okProviders / providerIds.length) * 100) : 0;
   const resumeConf = matches.length ? Math.round(matches.reduce((a, b) => a + b, 0) / matches.length) : 0;
@@ -271,6 +280,8 @@ export async function runSearchPipeline(
     filterConfidence: Math.round(Math.min(1, survival * 1.25) * 100),
     duplicatesRemoved,
     timings: { dedupeMs, matchMs, rankMs, totalMs: now() - t0 },
+    partial,
+    salaryUnchecked,
   };
 
   // Structured, secret-free observability log.
@@ -285,7 +296,9 @@ export async function runSearchPipeline(
   });
 
   const report: SearchReport = { jobs: scored, rejected, quality, intent, page: out.page };
-  cache.set(key, { report, at: Date.now() });
+  // Never remember an empty, failed or partial answer: a source that was down for
+  // a minute must not leave searches empty for the next five.
+  if (scored.length > 0 && out.jobs.length > 0 && !partial) cache.set(key, { report, at: Date.now() });
   return report;
 }
 

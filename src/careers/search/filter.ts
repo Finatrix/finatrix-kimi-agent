@@ -32,6 +32,21 @@ export interface FilterOutcome {
   rejected: RejectedJob[];
   /** Location verdict per accepted job (for ranking + display). */
   verdicts: Map<EnrichedJob, LocationVerdict>;
+  /** Jobs that disclose a salary in another currency than the filter's, so the salary filter skipped them. */
+  salaryUnchecked: number;
+}
+
+/** The salary filter is entered in rupees (the field says ₹/yr). */
+export const SALARY_FILTER_CURRENCY = 'INR';
+
+/**
+ * Whether a job's salary can be compared with the filter. Different currencies are
+ * never compared number to number (50,000 USD is not below 800,000 INR), and the app
+ * has no rate source the search can rely on, so those jobs are kept and counted.
+ * A salary with no currency stated is treated the same way: we cannot tell.
+ */
+export function salaryComparable(job: Pick<EnrichedJob, 'currency'>): boolean {
+  return (job.currency ?? '').trim().toUpperCase() === SALARY_FILTER_CURRENCY;
 }
 
 /**
@@ -74,6 +89,7 @@ export function filterJobs(
   const verdicts = new Map<EnrichedJob, LocationVerdict>();
   const allowed = allowedCategories(intent);
   const country = params.country.trim().toLowerCase();
+  const unchecked = new Set<EnrichedJob>();
 
   for (const job of jobs) {
     // 1 · Country + city gate.
@@ -122,17 +138,21 @@ export function filterJobs(
       }
     }
 
-    // 4 · Salary gate — only when the job discloses salary.
-    if (params.salaryMin && (job.salary_max ?? job.salary_min)) {
-      const jobTop = job.salary_max ?? job.salary_min!;
-      if (jobTop < params.salaryMin) {
-        rejected.push({ job, reason: 'salary', detail: `${jobTop} < ${params.salaryMin}` });
+    // 4 · Salary gate — only when the job discloses salary, in the filter's currency.
+    if ((params.salaryMin || params.salaryMax) && (job.salary_max ?? job.salary_min) && !salaryComparable(job)) {
+      unchecked.add(job);
+    } else {
+      if (params.salaryMin && (job.salary_max ?? job.salary_min)) {
+        const jobTop = job.salary_max ?? job.salary_min!;
+        if (jobTop < params.salaryMin) {
+          rejected.push({ job, reason: 'salary', detail: `${jobTop} < ${params.salaryMin}` });
+          continue;
+        }
+      }
+      if (params.salaryMax && job.salary_min && job.salary_min > params.salaryMax) {
+        rejected.push({ job, reason: 'salary', detail: `${job.salary_min} > ${params.salaryMax}` });
         continue;
       }
-    }
-    if (params.salaryMax && job.salary_min && job.salary_min > params.salaryMax) {
-      rejected.push({ job, reason: 'salary', detail: `${job.salary_min} > ${params.salaryMax}` });
-      continue;
     }
 
     // 5 · Freshers gate.
@@ -156,5 +176,5 @@ export function filterJobs(
     accepted.push(job);
   }
 
-  return { accepted, rejected, verdicts };
+  return { accepted, rejected, verdicts, salaryUnchecked: accepted.filter((j) => unchecked.has(j)).length };
 }

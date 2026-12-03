@@ -12,10 +12,10 @@ import { WorkRightsChip } from '../../components/WorkRightsChip';
 import { classifyApplyUrl } from '../../search/applyUrl';
 import type { CareersMarket, DeclaredRights } from '../../markets';
 import type { NormalizedJob } from '../../types/jobs';
-import { formatDate } from '../../utils/format';
+import { formatDate, salaryLabel } from '../../utils/format';
 import { CxIcon } from '../../ui/icons';
 import { FitMeter } from '../../ui/primitives';
-import { safeHttpUrl } from '../../../lib/sanitize';
+import { externalHref } from '../../utils/externalLink';
 import './jobs.css';
 
 /**
@@ -99,7 +99,7 @@ export function JobCard({
   const [whyOpen, setWhyOpen] = useState(false);
   const Heading = headingLevel;
   const source = jobSource(job);
-  const url = safeHttpUrl(job.apply_url);
+  const url = externalHref(job.apply_url);
   const workMode = job.workMode || job.work_mode;
   const employment = job.employment || job.employment_type;
   const badges = (job.badges ?? []).filter((b) => TRUST_BADGES[b]).slice(0, 2);
@@ -116,11 +116,7 @@ export function JobCard({
             {job.location && <span>{job.location}</span>}
             {workMode && <span>{workMode}</span>}
             {employment && <span>{employmentLabel(employment)}</span>}
-            {(job.salary_min || job.salary_max) && (
-              <span>
-                {[job.salary_min, job.salary_max].filter(Boolean).map((n) => n!.toLocaleString()).join(' – ')} {job.currency}
-              </span>
-            )}
+            {salaryLabel(job) && <span>{salaryLabel(job)}</span>}
             {job.posted_at && <span>Posted {formatDate(job.posted_at)}</span>}
           </div>
           <p className="jb-source">{source.line}</p>

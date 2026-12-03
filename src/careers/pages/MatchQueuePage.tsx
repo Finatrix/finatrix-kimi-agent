@@ -43,7 +43,8 @@ import {
 } from '../types/jobs';
 import { toCareersError, type CareersError } from '../utils/errors';
 import { fitLabel } from '../utils/format';
-import { safeHttpUrl } from '../../lib/sanitize';
+import { verdictForKey, shortcutsEnabled, setShortcutsEnabled } from '../queue/shortcuts';
+import { externalHref, openExternal } from '../utils/externalLink';
 
 /** Resume versions that can actually be matched against. Mirrors JobsPage. */
 function completeVersions(resumes: ResumeWithVersions[]): { label: string; version: ResumeVersionRow }[] {
@@ -90,6 +91,7 @@ export default function MatchQueuePage() {
   const [decisions, setDecisions] = useState<Map<string, QueueVerdict>>(new Map());
   const [searchError, setSearchError] = useState<CareersError | null>(null);
   const [acting, setActing] = useState(false);
+  const [shortcuts, setShortcuts] = useState(shortcutsEnabled);
   const [lastVerdict, setLastVerdict] = useState<QueueVerdict | null>(null);
   const [started, setStarted] = useState(false);
   const searchSeq = useRef(0);
@@ -168,8 +170,12 @@ export default function MatchQueuePage() {
     setActing(true);
     try {
       if (verdict === 'applied') {
-        const url = safeHttpUrl(card.job.apply_url);
-        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+        const url = externalHref(card.job.apply_url);
+        // Only count it as applied once the employer's page really opened.
+        if (!(await openExternal(url))) {
+          notify("Couldn't open the application page, so this job wasn't marked as applied.", 'error');
+          return;
+        }
         // Persist the job first so the application attaches to a real row —
         // the same ordering JobsPage uses when opening the workbench.
         const row = await saveJob(userId, card.job).catch(() => null);
@@ -206,25 +212,19 @@ export default function MatchQueuePage() {
     }
   }, [card, userId, acting, keys, version, refresh, notify]);
 
-  // Keyboard review: ← decline · → apply · S skip. Ignored while the user is
-  // typing, so the search inputs above keep working normally.
+  // Keyboard review: ← decline · → apply · S skip. Off when the person turns it
+  // off, and ignored while a control or field has focus (WCAG 2.1.4).
   useEffect(() => {
-    if (!card) return;
+    if (!card || !shortcuts) return;
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const verdict =
-        e.key === 'ArrowLeft' ? 'declined' :
-        e.key === 'ArrowRight' ? 'applied' :
-        e.key === 's' || e.key === 'S' ? 'skipped' : null;
+      const verdict = verdictForKey(e, true);
       if (!verdict) return;
       e.preventDefault();
       void decide(verdict);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [card, decide]);
+  }, [card, decide, shortcuts]);
 
   if (loading) return <PageLoading />;
 
@@ -332,8 +332,8 @@ export default function MatchQueuePage() {
               <button className="cx-btn cx-btn-quiet cx-btn-sm" disabled={acting} onClick={() => void decide('skipped')}>
                 Skip
               </button>
-              {safeHttpUrl(card.job.apply_url) && (
-                <a className="cx-btn cx-btn-quiet cx-btn-sm" href={safeHttpUrl(card.job.apply_url)!} target="_blank" rel="noopener noreferrer">
+              {externalHref(card.job.apply_url) && (
+                <a className="cx-btn cx-btn-quiet cx-btn-sm" href={externalHref(card.job.apply_url)} target="_blank" rel="noopener noreferrer">
                   View posting
                   <CxIcon name="external" size={14} />
                   <span className="sr-only"> (opens in a new tab)</span>
@@ -372,9 +372,16 @@ export default function MatchQueuePage() {
             </div>
           </div>
           <p className="jb-hint">
-            <kbd>←</kbd> decline, <kbd>S</kbd> skip, <kbd>→</kbd> apply.
+            {shortcuts ? <><kbd>←</kbd> decline, <kbd>S</kbd> skip, <kbd>→</kbd> apply (when no button is focused). </> : null}
             Apply opens the employer's own posting and tracks it as ready to apply. Nothing is submitted for you.
           </p>
+          <label className="jb-hint" style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+            <input
+              type="checkbox" checked={shortcuts}
+              onChange={(e) => { setShortcuts(e.target.checked); setShortcutsEnabled(e.target.checked); }}
+            />
+            Keyboard shortcuts
+          </label>
           <p className="jb-hint" aria-live="polite" style={{ minHeight: 16 }}>
             {lastVerdict ? VERDICT_COPY[lastVerdict] : ''}
           </p>

@@ -22,7 +22,8 @@ import { ASSESSMENT_KINDS, type AssessmentKind, type AssessmentResult, type Asse
 import type { ApplicationRow } from '../types/jobs';
 import { toCareersError, type CareersError } from '../utils/errors';
 import { formatDate, scoreColor } from '../utils/format';
-import { safeHttpUrl } from '../../lib/sanitize';
+import { parseScoreInput } from '../utils/score';
+import { externalHref } from '../utils/externalLink';
 
 const EMPTY_FORM = { title: '', kind: 'online' as AssessmentKind, provider: '', link: '', dueAt: '', notes: '', applicationId: '' };
 
@@ -68,14 +69,35 @@ export default function AssessmentsPage() {
     } catch (e) { notify(toCareersError(e).message, 'error'); } finally { setSaving(false); }
   };
 
-  const setResult = async (a: AssessmentRow, result: AssessmentResult) => {
+  // Pass/fail asks for an optional score first, in the page itself (no system pop-up).
+  const [scoring, setScoring] = useState<{ id: string; result: AssessmentResult } | null>(null);
+  const [scoreText, setScoreText] = useState('');
+  const [scoreError, setScoreError] = useState('');
+
+  const saveResult = async (a: AssessmentRow, result: AssessmentResult, score: number | null) => {
     if (!user) return;
-    const scoreStr = result === 'pass' || result === 'fail' ? window.prompt('Score (optional, 0-100)', a.score?.toString() ?? '') : null;
-    const score = scoreStr && scoreStr.trim() ? Math.min(100, Math.max(0, Number(scoreStr))) : a.score;
     try {
-      await completeAssessment(user.id, a.id, result, Number.isFinite(score) ? score : null);
+      await completeAssessment(user.id, a.id, result, score);
+      setScoring(null);
       await load();
     } catch (e) { notify(toCareersError(e).message, 'error'); }
+  };
+
+  const setResult = (a: AssessmentRow, result: AssessmentResult) => {
+    if (result === 'pass' || result === 'fail') {
+      setScoring({ id: a.id, result });
+      setScoreText(a.score?.toString() ?? '');
+      setScoreError('');
+      return;
+    }
+    void saveResult(a, result, a.score);
+  };
+
+  const confirmScore = (a: AssessmentRow) => {
+    if (!scoring) return;
+    const parsed = parseScoreInput(scoreText, a.score);
+    if (!parsed.ok) { setScoreError('Enter a score from 0 to 100, or leave it blank.'); return; }
+    void saveResult(a, scoring.result, parsed.score);
   };
 
   if (loading) return <PageLoading />;
@@ -146,7 +168,7 @@ export default function AssessmentsPage() {
                       {a.due_at && <span>Due {formatDate(a.due_at)}</span>}
                       {a.score != null && <span className="cx-num" style={{ color: scoreColor(a.score) }}>Score {a.score}</span>}
                     </p>
-                    {safeHttpUrl(a.link) && <a className="cx-sub" href={safeHttpUrl(a.link)} target="_blank" rel="noopener noreferrer">Open assessment (opens in a new tab)</a>}
+                    {externalHref(a.link) && <a className="cx-sub" href={externalHref(a.link)} target="_blank" rel="noopener noreferrer">Open assessment (opens in a new tab)</a>}
                   </div>
                   <div className="cx-row-actions">
                     {!a.completed_at && (
@@ -158,6 +180,26 @@ export default function AssessmentsPage() {
                     <button type="button" className="cx-icon-btn" aria-label={`Delete ${a.title}`} onClick={() => { if (user) void deleteAssessment(user.id, a.id).then(load); }}>✕</button>
                   </div>
                 </div>
+                {scoring?.id === a.id && (
+                  <div className="cxf-form" role="group" aria-label={`Score for ${a.title}`} style={{ padding: '0 16px 12px' }}>
+                    <div className="fg">
+                      <label className="fl" htmlFor={`as-score-${a.id}`}>
+                        Score, optional (0 to 100), for {scoring.result === 'pass' ? 'a pass' : 'a fail'}
+                      </label>
+                      <input
+                        id={`as-score-${a.id}`} className="fi" inputMode="decimal" autoComplete="off"
+                        value={scoreText} aria-invalid={!!scoreError} aria-describedby={scoreError ? `as-score-err-${a.id}` : undefined}
+                        onChange={(e) => { setScoreText(e.target.value); setScoreError(''); }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') confirmScore(a); if (e.key === 'Escape') setScoring(null); }}
+                      />
+                      {scoreError && <p id={`as-score-err-${a.id}`} className="note" role="alert">{scoreError}</p>}
+                    </div>
+                    <div className="cxf-actions">
+                      <button type="button" className="cx-btn cx-btn-primary cx-btn-sm" onClick={() => confirmScore(a)}>Save result</button>
+                      <button type="button" className="cx-btn cx-btn-quiet cx-btn-sm" onClick={() => setScoring(null)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

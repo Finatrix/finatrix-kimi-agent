@@ -5,7 +5,7 @@
  * a full analysis viewer and side-by-side version comparison.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { downloadBlob } from '../../lib/download';
 import { isNativeApp } from '../../native/platform';
@@ -21,8 +21,10 @@ import { CAREERS_ROUTES } from '../constants';
 import { useCareers } from '../context/CareersContext';
 import { compareVersions } from '../services/compare';
 import { retryVersion, runJdAts } from '../services/pipeline';
+import { isStuckProcessing } from '../utils/stuck';
 import {
   deleteResume,
+  deleteVersion,
   duplicateResume,
   updateResume,
 } from '../services/resumes';
@@ -74,6 +76,12 @@ export default function ResumeLibrary() {
   const [deleteTarget, setDeleteTarget] = useState<ResumeWithVersions | null>(null);
   const [analysisTarget, setAnalysisTarget] = useState<{ resume: ResumeWithVersions; version: ResumeVersionRow } | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
+  // Re-read once a minute so a version that crosses the "stuck" line shows its notice without a reload.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   const [retryState, setRetryState] = useState<{ versionId: string; progress: Progress } | null>(null);
 
   // Badge owners across the whole library.
@@ -381,13 +389,27 @@ export default function ResumeLibrary() {
                                     )}
                                   </div>
                                   {retryState?.versionId === v.id && <PipelineProgress progress={retryState.progress} />}
-                                  {v.status === 'failed' && (
+                                  {(v.status === 'failed' || (retryState?.versionId !== v.id && isStuckProcessing(v, nowMs))) && (
                                     <div className="cx-notice" role="alert" style={{ marginBottom: 12 }}>
-                                      <p style={{ margin: 0, flex: 1 }}>{v.error || 'Analysis failed. This version has no scores.'}</p>
+                                      <p style={{ margin: 0, flex: 1 }}>
+                                        {v.status === 'failed'
+                                          ? (v.error || 'Analysis failed. This version has no scores.')
+                                          : 'This resume has been processing for a long time and looks stuck.'}
+                                      </p>
                                       {!retryState && (
-                                        <button type="button" className="cx-btn cx-btn-sm" onClick={() => void onRetry(v)}>
-                                          Retry processing
-                                        </button>
+                                        <>
+                                          <button type="button" className="cx-btn cx-btn-sm" onClick={() => void onRetry(v)}>
+                                            Retry processing
+                                          </button>
+                                          {v.status === 'processing' && (
+                                            <button
+                                              type="button" className="cx-btn cx-btn-quiet cx-btn-sm"
+                                              onClick={() => void act('Version removed', () => deleteVersion(user!.id, v))}
+                                            >
+                                              Remove
+                                            </button>
+                                          )}
+                                        </>
                                       )}
                                     </div>
                                   )}
@@ -524,7 +546,7 @@ function AnalysisModal({
     setAtsBusy(true);
     try {
       const { extractResumeText } = await import('../parser/extract');
-      const { text } = await extractResumeText(file, { ocrEnabled: false });
+      const { text } = await extractResumeText(file, { ocrEnabled: settings.ocrEnabled });
       setJdText(text);
       await generateAts(text);
     } catch (e) {

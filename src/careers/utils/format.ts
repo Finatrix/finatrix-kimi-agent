@@ -76,3 +76,10 @@ export function fitLabel(score: number | null | undefined): string {
 export function capitalise(text: string): string {
   return text ? text[0].toUpperCase() + text.slice(1) : text;
 }
+
+/** "1,200,000 – 1,800,000 INR", or '' when no real figure is disclosed (0 is "not given", not a salary). */
+export function salaryLabel(job: { salary_min: number | null; salary_max: number | null; currency?: string | null }): string {
+  const figures = [job.salary_min, job.salary_max].filter((n): n is number => typeof n === 'number' && n > 0);
+  if (!figures.length) return '';
+  return `${figures.map((n) => n.toLocaleString()).join(' – ')} ${job.currency ?? ''}`.trim();
+}
