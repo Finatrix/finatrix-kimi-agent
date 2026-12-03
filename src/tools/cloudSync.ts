@@ -299,10 +299,11 @@ export async function pushLocalToCloud(userId: string): Promise<SyncStatus> {
   const generation = localGeneration;
   const pendingKeys = new Set(Object.keys(pendingChanges(userId)));
   let local = snapshotLocal();
-  // Nothing here at all: this device was just cleared (signed out, or another
-  // account took over). An empty snapshot has nothing to give the account, and
-  // a merge would write its data back onto a device that no longer holds it.
-  if (SYNC_KEYS.every((key) => local[key] == null)) return 'idle';
+  // Nothing here and nothing waiting: this device was just cleared (signed
+  // out, or another account took over). That has nothing to give the account,
+  // and a merge would write its data back onto a device that no longer holds
+  // it. A key the person removed themselves is pending, so that still saves.
+  if (!pendingKeys.size && SYNC_KEYS.every((key) => local[key] == null)) return 'idle';
   let blob: Record<string, string> = {};
   for (const [key, value] of Object.entries(local)) if (value != null) blob[key] = value;
   let staleLocal = false;

@@ -305,6 +305,17 @@ describe('cloud sync', () => {
       expect(localStorage.getItem('fx_expenses')).toBeNull();
     });
 
+    it('still saves when the person removed the last of their data themselves', async () => {
+      otherDeviceWrites({ fx_expenses: rows('gone') });
+      await loadCloudIntoLocal(UID);
+      localStorage.removeItem('fx_expenses');
+      recordPendingCloudChange(UID, 'fx_expenses');
+      db.state.writes = 0;
+
+      expect(await pushLocalToCloud(UID)).toBe('saved');
+      expect(db.state.writes).toBe(1);
+    });
+
     it('brings back a restored transaction even when the other device still holds the deletion', async () => {
       const deletedAt = Date.now() - 5_000;
       const history = (action: string, ts: number) => ({ id: `${action}-a`, ts, action, txId: 'a' });
