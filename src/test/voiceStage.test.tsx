@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import {
-  RIBBONS, STILL_MIX, VoiceLiveFeed, blendMix, levelFromRms, levelTarget, newVoiceLive, ribbonAmp, ribbonY, smoothLevel,
+  RIBBONS, STILL_MIX, VoiceLiveFeed, blendMix, glowStrength, levelFromRms, levelTarget, newVoiceLive, ribbonAmp, ribbonY, smoothLevel,
   wordsSpoken, wordsWithStarts,
 } from '../lib/voice/ribbon';
 import { CHIME_URLS, cueFor, playChime, primeChimes, resetChimesForTest } from '../lib/voice/cues';
@@ -42,7 +42,9 @@ describe('ribbon level', () => {
   it('never trusts a level outside 0–1', () => {
     expect(levelTarget('listening', { ...newVoiceLive(), level: 7, levelAt: 1 }, 2, 0)).toBeCloseTo(1);
     expect(levelTarget('listening', { ...newVoiceLive(), level: Number.NaN, levelAt: 1 }, 2, 0)).toBeCloseTo(0.06);
-    expect(ribbonAmp(-3, 0, 0, RIBBONS[0])).toBeCloseTo(4);
+    expect(ribbonAmp(-3, 0, 0, RIBBONS[0])).toBeCloseTo(8);
+    expect(glowStrength(Number.NaN, 0, 0)).toBeCloseTo(0.25);
+    expect(glowStrength(9, 9, 0.5)).toBe(1);
   });
 
   it('is low while thinking and still while waiting', () => {
@@ -71,13 +73,25 @@ describe('ribbon level', () => {
     expect(mix.listening).toBeCloseTo(1);
   });
 
-  it('draws the approved ribbon shape: 4 px at rest, 66 px at full voice, flat at the edges', () => {
+  it('draws the approved ribbon shape: 8 px at rest, breathing, 116 px at full voice, flat at the edges', () => {
     const gold = RIBBONS[0];
     expect(RIBBONS).toHaveLength(4);
-    expect(ribbonAmp(0, 0, 0, gold)).toBeCloseTo(4);
-    expect(ribbonAmp(1, 0, 0, gold)).toBeCloseTo(66);
-    expect(Math.abs(ribbonY(0, 400, 1, 66, 0, gold))).toBeLessThan(66 * 0.07);
-    expect(ribbonY(10, 0, 1, 66, 0, gold)).toBe(0);
+    expect(ribbonAmp(0, 0, 0, gold)).toBeCloseTo(8);
+    expect(ribbonAmp(1, 0, 0, gold)).toBeCloseTo(116);
+    // At rest it breathes between 5 and 11 px, never lying flat.
+    for (const t of [0.4, 1.2, 2.5, 3.6]) {
+      const a = ribbonAmp(0, 0, t, gold);
+      expect(a).toBeGreaterThanOrEqual(5);
+      expect(a).toBeLessThanOrEqual(11);
+    }
+    expect(Math.abs(ribbonY(0, 400, 1, 116, 0, gold))).toBeLessThan(116 * 0.07);
+    expect(ribbonY(10, 0, 1, 116, 0, gold)).toBe(0);
+  });
+
+  it('glows under the ribbons with the level, and pulses while thinking', () => {
+    expect(glowStrength(0, 0, 0)).toBeCloseTo(0.25);
+    expect(glowStrength(1, 0, 0)).toBe(1);
+    expect(glowStrength(0.12, 1, 0.49)).toBeGreaterThan(glowStrength(0.12, 0, 0.49));
   });
 
   it('turns microphone loudness into a level: −50 dB is silence, −10 dB is loud', () => {
@@ -350,6 +364,16 @@ describe('voice screen', () => {
     expect(document.querySelector('.fx-voice-words')).toHaveTextContent('Rent is your biggest cost.');
     expect(document.querySelectorAll('.fx-voice-words .w')).toHaveLength(5);
     expect(document.querySelector('.fx-voice-tx')).toHaveTextContent('and on rent');
+  });
+
+  it('lets a keyboard reach the answer card to scroll a long answer', () => {
+    reduceMotion(false);
+    render(<VoiceStage voice={controls({ phase: 'speaking', question: 'q', reply: 'Rent is your biggest cost.' })} id="t" />);
+    const card = screen.getByRole('region', { name: 'Answer' });
+    expect(card).toHaveAttribute('tabindex', '0');
+    screen.getByRole('button', { name: 'Stop talking' }).focus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(card).toHaveFocus();
   });
 
   it('keeps an answer it could not read aloud on screen into the next turn', () => {
