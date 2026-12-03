@@ -31,9 +31,13 @@
          script changes, recompute the hash. Mirrors ThemeContext defaults. -->
     <script>(function(){try{var d=document.documentElement;var t=localStorage.getItem('fx_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}d.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m){m.setAttribute('content',t==='light'?'#F4F2EC':'#060607');}}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();</script>
 
-    <!-- Fonts are self-hosted; preload the two render-critical variable fonts. -->
+    <!-- Fonts are self-hosted. Only the text face is preloaded: Geist Mono is
+         for eyebrows and figures, most pages draw none of it in their first
+         seconds, and preloading it earned a "preloaded but not used" warning.
+         Safari fetches a same-origin @font-face without CORS, so it cannot reuse
+         this CORS preload; `crossorigin` stays because the spec (and Chrome,
+         the Android app's engine) fetch fonts in CORS mode. -->
     <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin />
 
     <!-- Primary meta -->
     <title>FinatriX — Smart Money Tools for Seven Markets</title>
