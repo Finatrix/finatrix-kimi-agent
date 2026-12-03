@@ -151,6 +151,9 @@ describe('voice in FinatriX AI', () => {
     (engine.cancelListening as ReturnType<typeof vi.fn>).mockImplementation(() => release?.({ kind: 'aborted' }));
     try {
       renderPanel();
+      // The panel focuses its input after a short timer; let that land first, or under load
+      // it fires after the voice screen has focused Stop (jsdom has no `inert` to stop it).
+      await waitFor(() => expect(screen.getByLabelText('Ask FinatriX AI about your money')).toHaveFocus());
       const mic = screen.getByRole('button', { name: 'Talk hands-free' });
       fireEvent.click(mic);
       const stage = await screen.findByRole('dialog', { name: 'Ask FinatriX' });
