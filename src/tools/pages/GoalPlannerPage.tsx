@@ -5,7 +5,7 @@ import { plainAmount } from '../lib/formula';
 import { PageHead, ToolFoot } from '../ui/common';
 import { Icon, type IconName } from '../ui/Icon';
 import { getJSON, setJSON } from '../lib/storage';
-import { computeGoalPlanner, type GoalResult, type GoalPathResult } from '../lib/goals';
+import { computeGoalPlanner, goalMinTarget, type GoalResult, type GoalPathResult } from '../lib/goals';
 import { useCurrency } from '../CurrencyContext';
 import { useMarket } from '../MarketContext';
 import { MarketNote } from '../ui/MarketNote';
@@ -62,12 +62,30 @@ export default function GoalPlannerPage() {
     const target = plainAmount(f.target);
     const existing = plainAmount(f.existing);
     const targetToday = Math.max(0, Number(target) || 0);
-    if (targetToday < goals.minTarget) {
-      notify(`Please enter a target of at least ${cfmt(goals.minTarget)}.`, 'error');
+    // The calculation has its own floor, above some markets' minimum; below it
+    // there is no plan to show (M17).
+    const minTarget = goalMinTarget(goals.minTarget);
+    if (targetToday < minTarget) {
+      notify(`Please enter a target of at least ${cfmt(minTarget)}.`, 'error');
       return;
     }
-    if (!existing || !Number.isFinite(Number(target)) || Number(target) > 1e12 || Number(existing) < 0 || !Number.isFinite(Number(existing)) || Number(existing) > 1e12 || !Number.isInteger(Number(f.years)) || Number(f.years) < 1 || Number(f.years) > 40) {
-      notify('Use a whole-year deadline from 1 to 40 and non-negative amounts no greater than 1 trillion.', 'error');
+    // A blank "Already saved" used to fall into the deadline message below,
+    // which pointed at the wrong box (m45).
+    if (!existing.trim()) {
+      notify('Enter how much you have already saved for this goal. Use 0 if nothing yet.', 'error');
+      return;
+    }
+    // The same checks as before, each now naming the box it is about.
+    if (!Number.isFinite(Number(target)) || Number(target) > 1e12) {
+      notify('Enter a target no greater than 1 trillion.', 'error');
+      return;
+    }
+    if (Number(existing) < 0 || !Number.isFinite(Number(existing)) || Number(existing) > 1e12) {
+      notify('Already saved must be 0 or more, and no greater than 1 trillion.', 'error');
+      return;
+    }
+    if (!Number.isInteger(Number(f.years)) || Number(f.years) < 1 || Number(f.years) > 40) {
+      notify('Use a whole-year deadline from 1 to 40.', 'error');
       return;
     }
     setResult(computeGoalPlanner({
