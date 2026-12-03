@@ -10,8 +10,14 @@ import {
 
 /**
  * On-brand toast — a React port of the original `fxNotify`. Same visual style
- * (see .fx-toast in tools.css) and timing (auto-dismiss ~3.2s).
+ * (see .fx-toast in tools.css). Confirmations leave after ~3.2s; an error stays
+ * for 10s and has a Dismiss button, so it can be read and closed at the
+ * reader's own pace (WCAG 2.2.1).
  */
+
+/** How long each kind stays before it starts to leave. */
+export const TOAST_MS = { info: 3200, ok: 3200, error: 10_000 } as const;
+const LEAVE_MS = 320;
 
 export type ToastKind = 'info' | 'error' | 'ok';
 interface ToastItem { id: number; msg: string; kind: ToastKind; leaving: boolean; }
@@ -27,18 +33,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const seq = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
+  const dismiss = useCallback((id: number) => {
+    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    timers.current.push(
+      setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), LEAVE_MS)
+    );
+  }, []);
+
   const notify = useCallback((msg: string, kind: ToastKind = 'info') => {
     const id = ++seq.current;
     setToasts((prev) => [...prev, { id, msg, kind, leaving: false }]);
-    timers.current.push(
-      setTimeout(() => {
-        setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
-        timers.current.push(
-          setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 320)
-        );
-      }, 3200)
-    );
-  }, []);
+    timers.current.push(setTimeout(() => dismiss(id), TOAST_MS[kind]));
+  }, [dismiss]);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -58,6 +64,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {t.kind === 'error' ? '!' : t.kind === 'ok' ? '✓' : 'i'}
             </span>
             <span>{t.msg}</span>
+            {t.kind === 'error' && (
+              <button type="button" className="fx-toast-x" aria-label="Dismiss message" onClick={() => dismiss(t.id)}>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
           </div>
         ))}
       </div>
