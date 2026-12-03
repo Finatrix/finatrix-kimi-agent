@@ -208,7 +208,7 @@ describe('AiPanel', () => {
     renderPanel();
     await ask('Where can I save?');
 
-    await waitFor(() => expect(screen.getByText(/1 of 2 amounts trace to your records/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/1 of 2 figures trace to your records/)).toBeInTheDocument());
     expect(screen.getByText(/Not in them: ₹2,000/)).toBeInTheDocument();
   });
 
@@ -304,7 +304,7 @@ describe('AiPanel', () => {
     renderPanel();
     await ask('What did I spend?');
 
-    await waitFor(() => expect(screen.getByText(/All 3 amounts trace to your records/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/All 3 figures trace to your records/)).toBeInTheDocument());
   });
 
   it('reports a failure as a message instead of failing silently', async () => {

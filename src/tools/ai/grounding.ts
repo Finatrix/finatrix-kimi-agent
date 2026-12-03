@@ -18,6 +18,18 @@
  *   2. it is one step of arithmetic — a sum, a difference, a product or a
  *      share — from grounded amounts, counts or percentages on the SAME LINE.
  *
+ * A percentage ("39%", "12.5 per cent") is checked the same way: it is
+ * grounded when it matches a percentage in the data to the precision it was
+ * written at, or when it is one step — a share or a change — from grounded
+ * figures on the SAME LINE ("₹820 of ₹1,000 is 82%"). Two kinds are not claims
+ * about the user's records, so they are neither checked nor named: the parts of
+ * a named split ("the 50/30/20 rule") and rates ("8% a year", "inflation of
+ * 6%", "18% GST", "the 4% rule"). A rate the data holds still counts as traced.
+ *
+ * Figures the user typed in the question or earlier in the conversation ("can
+ * I afford a ₹50,000 phone at 12% interest?") are theirs to quote: not checked,
+ * not named, and usable as working on the line they appear on.
+ *
  * The second rule is deliberately local. "One step from any two numbers in the
  * data" sounds equivalent and is useless: a snapshot holds a few hundred
  * figures, their pairwise sums and differences cover almost every plausible
@@ -38,14 +50,14 @@
  * Pure: no I/O, no model calls.
  */
 
-import type { AiChart, AiHighlight, AiUnit } from './validate';
+import { asciiDigits, type AiChart, type AiHighlight, type AiUnit } from './validate';
 
 export interface GroundingReport {
-  /** Currency amounts found in the answer and checked. */
+  /** Currency amounts and percentages found in the answer and checked. */
   checked: number;
   /** Of those, how many were worked out on the page rather than read directly. */
   workedOut: number;
-  /** Amounts that are neither in the data nor worked out from it, as written. */
+  /** Figures that are neither in the data nor worked out from it, as written. */
   unmatched: string[];
   /** True when the model's chart was withheld because its values were not in the data. */
   chartWithheld: boolean;
@@ -120,7 +132,10 @@ const SUFFIX = String.raw`INR|AED|USD|GBP|EUR|AUD|CAD|SGD|rupees?|dirhams?|pound
 
 const PREFIXED = new RegExp(String.raw`(?<![A-Za-z])([−-]?)\s?(?:${PREFIX})\s?([−-]?)(${NUM})(?:\s?(${SCALE})(?![A-Za-z]))?`, 'g');
 const SUFFIXED = new RegExp(String.raw`(?<![\w.,$£€₹])([−-]?)(${NUM})(?:\s?(${SCALE}))?\s?(?:${SUFFIX})(?![A-Za-z])`, 'g');
-const PERCENT = new RegExp(String.raw`(${NUM})\s?%`, 'g');
+/** "%", "percent" or "per cent" — not "percentage points". */
+const PERCENT_SIGN = String.raw`\s?(?:%|[Pp]er ?[Cc]ent(?!age))`;
+const PERCENT = new RegExp(String.raw`(${NUM})${PERCENT_SIGN}`, 'g');
+const FOLLOWED_BY_PERCENT = new RegExp(`^${PERCENT_SIGN}`);
 const BARE = new RegExp(String.raw`(?<![\w.,$£€₹\-/:])(${NUM})(?![\w%\-/:])`, 'g');
 
 /** Plain numbers up to this are plausibly counts — days, months, items — not money. */
@@ -188,6 +203,70 @@ export function amountsIn(text: string): WrittenAmount[] {
   return out.sort((a, b) => a.at - b.at);
 }
 
+/**
+ * The rounding a written percentage allows: half a unit of its last digit, so
+ * "42%" covers 41.5–42.5 and "41.6%" covers 41.55–41.65. A whole number ending
+ * in zero may have been rounded to the ten ("about 40%"), but by no more than a
+ * tenth of itself or 2.5 points, so "10%" never passes for 7.5%.
+ */
+function percentTolerance(digits: string, value: number): number {
+  const clean = digits.replace(/,/g, '');
+  const dot = clean.indexOf('.');
+  if (dot >= 0) return 0.5 * 10 ** -(clean.length - dot - 1);
+  return /[1-9]0+$/.test(clean) ? Math.max(0.5, Math.min(value / 10, 2.5)) : 0.5;
+}
+
+/** Every percentage in `text`, by size: the sign is said in words ("down 12%"). */
+export function percentagesIn(text: string): WrittenAmount[] {
+  return [...text.matchAll(PERCENT)]
+    .map((m) => {
+      const value = Number(m[1].replace(/,/g, ''));
+      return { text: m[0].trim(), value, tolerance: percentTolerance(m[1], value), at: m.index! };
+    })
+    .filter((p) => Number.isFinite(p.value));
+}
+
+/* ── Percentages that are not about the user's records ── */
+
+/** "50/30/20", "70-20-10", "80/20": a split whose parts make a whole. */
+const SPLIT = /(?<![\d.,/])\d{1,2}%?(?:\s?[/–-]\s?\d{1,2}%?){1,3}(?![\d.,/%])/g;
+
+/** Every part of every named split in the answer ("the 50/30/20 rule" → 50, 30, 20). */
+function splitParts(answer: string): Set<number> {
+  const parts = new Set<number>();
+  for (const [match] of answer.matchAll(SPLIT)) {
+    const values = match.split(/[/–-]/).map((v) => Number.parseInt(v, 10));
+    if (values.reduce((sum, v) => sum + v, 0) === 100) values.forEach((v) => parts.add(v));
+  }
+  return parts;
+}
+
+const RATE_WORD = String.raw`interest|returns?|inflation|yields?|cagr|xirr|apr|apy|tax(?:es)?|gst|vat|tds|cess|dividends?|coupons?|compound(?:ed|ing)?|rule|withdrawals?`;
+/** A rate word up to three words before the figure: "interest rate of 8%". Not "after-tax income rose 12%". */
+const RATE_BEFORE = new RegExp(String.raw`(?<![\w-])(?:${RATE_WORD})(?![\w-])(?:\W+\w+){0,2}\W*$`, 'i');
+/** Straight after it, "a year" or "p.a."; up to three words after, a rate word: "8% a year", "6% inflation". */
+const RATE_AFTER = new RegExp(String.raw`^\s*(?:\/\s?(?:yr|year|annum)\b|(?:annual(?:ly)?|yearly|p\.?\s?a)\b|(?:a|per|each|every)\s+(?:year|annum|yr)\b(?!\s+(?:ago|earlier|before|back)\b)|(?:\w+\W+){0,2}?(?:${RATE_WORD})(?![\w-]))`, 'i');
+
+function isRate(line: string, p: WrittenAmount): boolean {
+  const end = p.at + p.text.length;
+  return RATE_BEFORE.test(line.slice(Math.max(0, p.at - 60), p.at)) || RATE_AFTER.test(line.slice(end, end + 60));
+}
+
+/* ── The user's own figures ── */
+
+const USER_NUMBER = new RegExp(String.raw`(${NUM})(?:\s?(${SCALE})(?![A-Za-z]))?(${PERCENT_SIGN})?`, 'g');
+
+/** Every number the user wrote, as amounts and as percentages, each ascending. */
+function suppliedFigures(text: string): { numbers: number[]; percents: number[] } {
+  const numbers: number[] = [];
+  const percents: number[] = [];
+  for (const m of asciiDigits(text).matchAll(USER_NUMBER)) {
+    const { value } = parse(m[1], m[3] ? undefined : m[2]);
+    if (Number.isFinite(value)) (m[3] ? percents : numbers).push(value);
+  }
+  return { numbers: numbers.sort((a, b) => a - b), percents: percents.sort((a, b) => a - b) };
+}
+
 /* ── Matching ── */
 
 /** Is there a value in ascending `sorted` within `tol` of `x`? */
@@ -223,24 +302,65 @@ function oneStepFrom(target: number, tol: number, operands: readonly number[], p
 }
 
 /**
- * Check every currency amount in an answer.
+ * Is a percentage one step from operands on its line? A share or a change of
+ * two figures ("₹820 of ₹1,000 is 82%", "from ₹40,000 to ₹45,000 is up 12.5%"),
+ * or the difference or remainder of percentages ("39% used, 61% left").
+ */
+function percentWorkedOut(target: number, tol: number, figures: readonly number[], percents: readonly number[]): boolean {
+  const close = (x: number) => Math.abs(Math.abs(x) - target) <= tol;
+  for (let i = 0; i < figures.length; i += 1) {
+    for (let j = 0; j < figures.length; j += 1) {
+      const b = figures[j];
+      if (i === j || b === 0) continue;
+      if (close((figures[i] / b) * 100) || close(((figures[i] - b) / b) * 100)) return true;
+    }
+  }
+  for (let i = 0; i < percents.length; i += 1) {
+    if (close(100 - percents[i])) return true;
+    for (let j = 0; j < percents.length; j += 1) if (i !== j && close(percents[i] - percents[j])) return true;
+  }
+  return false;
+}
+
+/** Floating-point slack, so "41.6%" still covers 41.55 exactly. */
+const EPSILON = 1e-9;
+
+/**
+ * Check every currency amount and percentage in an answer.
  *
  * Lines are the unit of "the working is shown": a paragraph, a list item or a
  * table row. Within one, an amount that is not in the data may be derived from
  * the grounded amounts, the counts ("over 18 days") and the percentages beside
- * it.
+ * it. `given` is what the user wrote — the question and their earlier turns.
  */
-export function checkAnswer(answer: string, known: KnownFigures): Omit<GroundingReport, 'chartWithheld'> {
+export function checkAnswer(answer: string, known: KnownFigures, given = ''): Omit<GroundingReport, 'chartWithheld'> {
   let checked = 0;
   let workedOut = 0;
   const unmatched: string[] = [];
+  const name = (text: string) => {
+    if (!unmatched.includes(text)) unmatched.push(text);
+  };
+  const supplied = suppliedFigures(given);
+  const knownPercents = [...new Set(known.percentages.map(Math.abs))].sort((a, b) => a - b);
+  const rules = splitParts(answer);
 
   for (const line of answer.split('\n')) {
     const amounts = amountsIn(line);
-    if (!amounts.length) continue;
+    const percentages = percentagesIn(line);
+    if (!amounts.length && !percentages.length) continue;
 
     const direct = amounts.map((a) => near(known.money, a.value, a.tolerance));
-    const percents = [...line.matchAll(PERCENT)].map((m) => Number(m[1].replace(/,/g, '')));
+    const fromUser = amounts.map((a, i) => !direct[i] && near(supplied.numbers, Math.abs(a.value), a.tolerance));
+    const kind = percentages.map((p) => {
+      const tol = p.tolerance + EPSILON;
+      if (near(knownPercents, p.value, tol)) return 'data';
+      if (near(supplied.percents, p.value, tol)) return 'user';
+      if (rules.has(p.value) || isRate(line, p)) return 'reference';
+      return 'unverified';
+    });
+    // Only a percentage with evidence of its own may scale an amount: an
+    // invented "37%" must not make "₹35,150" look worked out.
+    const percents = percentages.filter((_, j) => kind[j] !== 'unverified').map((p) => p.value);
     // Plain numbers on the line that are not themselves amounts or percentages:
     // "18 days", "6 months", "×12". Positions are compared so "₹4,200" does not
     // also count as the bare number 4,200.
@@ -250,23 +370,35 @@ export function checkAnswer(answer: string, known: KnownFigures): Omit<Grounding
     // total on two numbers nobody checked.
     const bare = [...line.matchAll(BARE)]
       .filter((m) => !amountSpans.some(([s, e]) => m.index! >= s && m.index! < e))
-      .filter((m) => !/^\s?%/.test(line.slice(m.index! + m[0].length)))
+      .filter((m) => !FOLLOWED_BY_PERCENT.test(line.slice(m.index! + m[0].length)))
       .map((m) => Number(m[1].replace(/,/g, '')))
       .filter((n) => Number.isFinite(n) && n > 0)
       .filter((n) => n <= MAX_PLAIN_COUNT || near(known.money, n, Math.max(1, n * 0.005)) || known.counts.includes(n));
+    const grounded = amounts.filter((_, j) => direct[j] || fromUser[j]).map((b) => b.value);
 
     amounts.forEach((a, i) => {
+      if (fromUser[i]) return;
       checked += 1;
       if (direct[i]) return;
-      const operands = [
-        ...amounts.filter((_, j) => j !== i && direct[j]).map((b) => b.value),
-        ...bare,
-      ];
+      const operands = [...amounts.filter((_, j) => j !== i && (direct[j] || fromUser[j])).map((b) => b.value), ...bare];
       if (oneStepFrom(a.value, a.tolerance, operands, percents)) {
         workedOut += 1;
         return;
       }
-      if (!unmatched.includes(a.text)) unmatched.push(a.text);
+      name(a.text);
+    });
+
+    // Likewise only figures with evidence of their own ground a percentage,
+    // never an amount worked out on this line.
+    percentages.forEach((p, i) => {
+      if (kind[i] === 'user' || kind[i] === 'reference') return;
+      checked += 1;
+      if (kind[i] === 'data') return;
+      if (percentWorkedOut(p.value, p.tolerance + EPSILON, [...grounded, ...bare], percents)) {
+        workedOut += 1;
+        return;
+      }
+      name(p.text);
     });
   }
   return { checked, workedOut, unmatched };

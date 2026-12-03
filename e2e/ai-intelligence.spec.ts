@@ -110,5 +110,6 @@ test('asks for permission before the first question reaches the AI provider', as
   await consent.getByRole('button', { name: 'Allow and send' }).click();
   await expect(consent).toHaveCount(0);
   await expect.poll(() => aiCalls).toBe(1);
-  expect(await page.evaluate(() => localStorage.getItem('fx_ai_consent'))).toBe('1');
+  // Stored for this account only (lib/ai/consent).
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('fx_ai_consent') ?? 'null'))).toEqual({ [uid]: 1 });
 });

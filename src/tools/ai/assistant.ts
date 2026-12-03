@@ -67,10 +67,10 @@ export interface AskSuccess extends AiAnswer {
    */
   confidence: Confidence | null;
   /**
-   * Which of the answer's amounts trace to the user's records — checked here,
-   * against the exact data the model was given, after it answered. Null for a
-   * `general` answer, whose illustrative figures are not claims about the user,
-   * and for an answer that states no amounts at all.
+   * Which of the answer's amounts and percentages trace to the user's records —
+   * checked here, against the exact data the model was given, after it
+   * answered, whatever mode the answer claims. Null for an answer that states
+   * no figures at all.
    */
   grounding: GroundingReport | null;
 }
@@ -164,19 +164,24 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
     };
   }
 
-  if (parsed.mode === 'general') {
-    return { ok: true, model: result.model, ...origin, ...parsed, confidence: null, grounding: null };
-  }
-
   // The structural half of the grounding contract. The prompt asks for it; this
   // checks it, against the same snapshot and focus the model was handed. The
   // headline is checked as a line of its own; tiles and charts, which present a
   // number as the user's with no prose around it, are withheld if they miss.
+  //
+  // It runs whatever mode the answer claims. "general" decides only the
+  // confidence badge, which rates the user's records; calling an answer general
+  // must not let it state figures nobody checked. A teaching example's figures
+  // are named like any others that are not the user's — truthfully, as not
+  // their data — and the user's own figures from the question are not named.
   const known = collectFigures(snapshot, focusDetail);
-  const checked = checkAnswer([parsed.headline, parsed.answer].filter(Boolean).join('\n'), known);
+  const asked = [question, ...(opts.history ?? []).filter((t) => t.role === 'user').map((t) => t.text)].join('\n');
+  const checked = checkAnswer([parsed.headline, parsed.answer].filter(Boolean).join('\n'), known, asked);
   const highlights = parsed.highlights.filter((h) => highlightIsGrounded(h, known, true));
   const tilesWithheld = parsed.highlights.length - highlights.length;
-  const chartWithheld = parsed.chart != null && !chartIsGrounded(parsed.chart, known, true);
+  // A general answer's chart is a labelled illustration that is never drawn in
+  // a currency (validate.ts); any other chart must cite the user's records.
+  const chartWithheld = parsed.chart != null && !parsed.chart.illustrative && !chartIsGrounded(parsed.chart, known, true);
   const grounding: GroundingReport | null = checked.checked > 0 || chartWithheld || tilesWithheld > 0
     ? { ...checked, chartWithheld, ...(tilesWithheld ? { tilesWithheld } : {}) }
     : null;
@@ -188,7 +193,7 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
     ...parsed,
     highlights,
     chart: chartWithheld ? null : parsed.chart,
-    confidence,
+    confidence: parsed.mode === 'general' ? null : confidence,
     grounding,
   };
 }

@@ -8,8 +8,11 @@
  * `AiConsentPrompt` mounted by the Careers shell), and carry on if the answer is
  * yes. With no prompt mounted (tests, other surfaces) it answers no at once,
  * so behaviour there is exactly what it was.
+ *
+ * The yes is recorded here, for the account whose session the waiting request
+ * will use, because permission belongs to an account (lib/ai/consent.ts).
  */
-import { hasAiConsent } from '../../lib/ai/consent';
+import { aiConsentOwner, hasAiConsent, setAiConsent } from '../../lib/ai/consent';
 
 type Asker = () => Promise<boolean>;
 
@@ -26,12 +29,21 @@ export function registerAiConsentAsker(fn: Asker): () => void {
 
 /** True when permission is (now) given. Concurrent callers share one question. */
 export async function ensureAiConsent(): Promise<boolean> {
-  if (hasAiConsent()) return true;
+  const owner = await aiConsentOwner();
+  // A guest is told to sign in by the transport, not asked to agree to
+  // something they cannot use yet — or asked twice, once more after signing in.
+  if (!owner) return false;
+  if (hasAiConsent(owner)) return true;
   if (!asker) return false;
   if (!pending) {
-    pending = asker().finally(() => {
-      pending = null;
-    });
+    pending = asker()
+      .then((granted) => {
+        if (granted) setAiConsent(owner, true);
+        return granted;
+      })
+      .finally(() => {
+        pending = null;
+      });
   }
   return pending;
 }

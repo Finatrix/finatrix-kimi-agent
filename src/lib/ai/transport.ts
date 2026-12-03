@@ -21,7 +21,7 @@
 
 import { supabase, isSupabaseConfigured } from '../supabase';
 import { invokeAuthed, readAccessToken } from '../functions';
-import { hasAiConsent } from './consent';
+import { aiConsentOwner, hasAiConsent } from './consent';
 import { logAiUsage } from './usage';
 import { tryOnDevice } from './onDevice';
 
@@ -140,8 +140,9 @@ export async function requestCompletion(req: AiCompletionRequest): Promise<AiCom
   // Explicit permission before anything reaches a third-party AI (App Review
   // 5.1.2(i)) — enforced here, once, so no caller can forget to ask. Checked
   // after "can this person use AI at all": a guest is told to sign in, not asked
-  // to agree to something they cannot use yet.
-  if (!hasAiConsent()) {
+  // to agree to something they cannot use yet. The permission checked is the
+  // one given by the account whose session this request would use.
+  if (!hasAiConsent(await aiConsentOwner())) {
     if (!isSupabaseConfigured) return { ok: false, kind: 'not-configured', message: '' };
     let token: string | null = null;
     try {
