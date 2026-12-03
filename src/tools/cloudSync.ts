@@ -92,8 +92,11 @@ export const SYNC_KEYS = [
  * groups and its queue of group changes waiting to upload. Neither is synced:
  * groups live in their own server tables. The queue is also tagged with the
  * account that made each change, and only that account's session sends it.
+ *
+ * `fx_restore_undo` (lib/backupRestore.ts) is the account's data from just
+ * before a backup was restored, kept so the restore can be undone.
  */
-export const ACCOUNT_LOCAL_KEYS = ['fx_import_staged', 'fx_sub_radar', 'fx_money_cal', 'fx_groups', 'fx_group_outbox', 'fx_group_share_cursor', 'fx_group_seen', 'fx_locker'];
+export const ACCOUNT_LOCAL_KEYS = ['fx_import_staged', 'fx_sub_radar', 'fx_money_cal', 'fx_groups', 'fx_group_outbox', 'fx_group_share_cursor', 'fx_group_seen', 'fx_locker', 'fx_restore_undo'];
 const LAST_UID_KEY = 'fx_last_uid';
 const PENDING_KEY = 'fx_sync_pending';
 

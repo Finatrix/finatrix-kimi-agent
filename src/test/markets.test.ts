@@ -1,8 +1,8 @@
 import { peerSummariesFor } from '../reference/peerSummaries';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   MARKETS, MARKET_IDS, MARKET_LIST, MARKET_KEY, DEFAULT_MARKET,
-  isMarketId, loadMarket, loadMarketChoice, marketFor, saveMarket,
+  isMarketId, loadMarket, loadMarketChoice, marketFor, saveMarket, detectMarket,
 } from '../tools/lib/markets';
 import { netAfterTax } from '../tools/lib/markets/tax';
 import { PS_OPTS, PS_M, IN_PARK, computeParkSmart, psTax } from '../tools/lib/parksmart';
@@ -279,5 +279,46 @@ describe('choosing a market', () => {
   it('never persists a guess — detection is a default, not a decision', () => {
     loadMarket();
     expect(localStorage.getItem(MARKET_KEY)).toBeNull();
+  });
+});
+
+describe('guessing a market from the device (M36)', () => {
+  it.each([
+    // The reported bug: an Indian Android phone left on "English (United States)".
+    [['en-US'], 'Asia/Kolkata', 'IN'],
+    [['en-GB'], 'Asia/Calcutta', 'IN'],
+    [['en-US', 'en'], 'Asia/Dubai', 'AE'],
+    // A region that names a country wins over the time zone.
+    [['en-IN'], 'UTC', 'IN'],
+    [['hi-IN', 'en-US'], 'Asia/Dubai', 'IN'],
+    [['en-AE'], 'Asia/Kolkata', 'AE'],
+    // Spelling-only regions still decide when the zone names no market.
+    [['en-US'], 'America/New_York', 'US'],
+    [['en-US'], 'UTC', 'US'],
+    [['en-GB'], 'Europe/Berlin', 'GB'],
+    [['en'], 'Asia/Kolkata', 'IN'],
+    [['de-DE'], 'Europe/Berlin', null],
+    [['not a tag', 'en-IN'], undefined, 'IN'],
+  ] as const)('%j in %s → %s', (languages, timeZone, expected) => {
+    expect(detectMarket({ languages, timeZone })).toBe(expected);
+  });
+
+  it('pairs the guessed rules with the same country\'s currency', () => {
+    const id = detectMarket({ languages: ['en-US'], timeZone: 'Asia/Kolkata' });
+    expect(marketFor(id).currency).toBe('INR');
+  });
+});
+
+describe('a saved market never changes on its own (M36)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('reads the device when nothing is saved, and ignores it once something is', () => {
+    vi.stubGlobal('navigator', { languages: ['en-US'], language: 'en-US' });
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'Asia/Kolkata' } as Intl.ResolvedDateTimeFormatOptions);
+    expect(loadMarket()).toBe('IN');
+    saveMarket('US');
+    expect(loadMarket()).toBe('US');
+    expect(localStorage.getItem(MARKET_KEY)).toBe('US');
   });
 });

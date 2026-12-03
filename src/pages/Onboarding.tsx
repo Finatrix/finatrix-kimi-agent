@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { store } from '../tools/lib/storage';
 import { currencySym, CURRENCY_CODES } from '../tools/lib/format';
-import { loadMarket, MARKET_LIST, isMarketId, type MarketId } from '../tools/lib/markets';
+import { loadMarket, marketFor, MARKET_LIST, isMarketId, type MarketId } from '../tools/lib/markets';
 import { seedOnboarding } from '../tools/lib/onboarding';
 import { Wordmark } from '../components/Wordmark';
 import AppearanceMenu from '../components/AppearanceMenu';
@@ -40,9 +40,14 @@ const INPUT_STEPS = 4; // steps that count toward the progress bar
 
 export default function Onboarding() {
   const [step, setStep] = useState(0);
-  const [form, setForm] = useState<Form>({
-    code: store.get('fx_currency', 'INR') || 'INR',
-    income: '', savings: '', market: loadMarket(), goalName: '', goalTarget: '', goalYears: '10',
+  const [form, setForm] = useState<Form>(() => {
+    const market = loadMarket();
+    // A currency never chosen starts as the guessed market's own, so the first
+    // run never pairs one country's rules with another country's money.
+    return {
+      code: store.get('fx_currency', '') || marketFor(market).currency,
+      income: '', savings: '', market, goalName: '', goalTarget: '', goalYears: '10',
+    };
   });
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
