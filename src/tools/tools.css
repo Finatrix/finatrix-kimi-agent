@@ -523,6 +523,18 @@ body.fx-has-add-fab .fx-tools .wrap { padding-bottom: calc(18px + var(--ctl-h-lg
 .fx-tools .skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, var(--fill-08), transparent); animation: fxSkelSweep 1.5s var(--ease-out) infinite; }
 @keyframes fxSkelSweep { to { transform: translateX(100%); } }
 
+/* ---- Route loading cue ---- */
+/* A tab switch keeps the page being left on screen until the next one's code
+   arrives: instantly when it is cached, as it always is in the apps. When the
+   download takes longer than 300ms (lib/routeLoading), this bar runs along the
+   header's bottom edge, as Safari's does, so the tap visibly landed. Under
+   reduced motion it holds still. */
+.fx-tools .fx-route-loading { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.fx-tools .fx-route-loading[data-active] { opacity: 1; }
+.fx-tools .fx-route-loading[data-active]::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 2px; background: var(--gold); animation: fxRouteLoading 1.2s var(--ease-in-out) infinite; }
+@keyframes fxRouteLoading { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .fx-tools .fx-route-loading[data-active]::before { animation: none; width: 100%; opacity: .5; } }
+
 /* ---- Notification bell + panel (shared by tools & careers) ---- */
 .fx-tools .bell-wrap { position: relative; }
 /* The wrapper carries .fx-tools for its colour tokens (the panel also renders

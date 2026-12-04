@@ -14,7 +14,7 @@ const route = readFileSync(join(tools, 'ToolRoute.tsx'), 'utf8');
 
 describe('one footer per tool page', () => {
   it.each(TOOL_IDS)('%s leaves the footer line to its guide', (id) => {
-    const file = new RegExp(`\\b${id}: lazy\\(\\(\\) => import\\('\\./(pages/\\w+)'\\)\\)`).exec(route)?.[1];
+    const file = new RegExp(`\\b${id}: page\\(\\(\\) => import\\('\\./(pages/\\w+)'\\)\\)`).exec(route)?.[1];
     expect(file, `ToolRoute has no page for ${id}`).toBeTruthy();
     // A page may still close with a note of its own ("Projections assume …");
     // it may not repeat the disclaimer and links the guide ends with.

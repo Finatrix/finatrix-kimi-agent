@@ -46,6 +46,7 @@ import { INVITE_SLOT_ID } from '../components/InlineInvite';
 import { PageErrorBoundary } from '../components/ErrorBoundary';
 import { MobileTabBar } from './ui/TabBar';
 import './tools.css';
+import RouteLoadingBar from './ui/RouteLoadingBar';
 
 // Lazy on purpose: the palette carries the whole command registry (including
 // the Learn index it searches), and it is worth nothing until it is opened.
@@ -489,6 +490,7 @@ export default function ToolsLayout() {
                 </>
               )}
             </div>
+            <RouteLoadingBar />
           </header>
 
           {/* Tool tab bar */}

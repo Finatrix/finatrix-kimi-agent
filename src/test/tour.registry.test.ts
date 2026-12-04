@@ -28,9 +28,9 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 
 const SOURCE = sourceFiles(srcRoot).map((f) => readFileSync(f, 'utf8')).join('\n');
 
-/** Tool ids routed by ToolRoute's page registry (`budget: lazy(...)`). */
+/** Tool ids routed by ToolRoute's page registry (`budget: page(...)`). */
 const ROUTED_TOOLS = new Set(
-  [...readFileSync(join(srcRoot, 'tools/ToolRoute.tsx'), 'utf8').matchAll(/^\s+([a-z]+): lazy\(/gm)].map((m) => m[1]),
+  [...readFileSync(join(srcRoot, 'tools/ToolRoute.tsx'), 'utf8').matchAll(/^\s+([a-z]+): page\(/gm)].map((m) => m[1]),
 );
 
 const ANCHOR = /^\[data-tour="([a-z0-9-]+)"\]$/;
