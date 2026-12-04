@@ -1,4 +1,6 @@
 import { useId } from 'react';
+import { haptic } from '../../lib/haptics';
+import { isNativeApp } from '../../native/platform';
 
 /**
  * The switch that turns a panel on and off, in the FinatriX gold.
@@ -62,7 +64,12 @@ export function Toggle({
         className="fx-tgl-input"
         checked={checked}
         aria-label={label}
-        onChange={(e) => onChange(e.target.checked)}
+        onChange={(e) => {
+          onChange(e.target.checked);
+          // A system switch ticks as it flips (Apple HIG, playing-haptics.md).
+          // In the apps only: a website should not buzz a phone for a setting.
+          if (isNativeApp()) haptic('select');
+        }}
       />
       <span className="fx-tgl-track" aria-hidden="true">
         <span className="fx-tgl-knob" />

@@ -170,3 +170,94 @@ test('the Expenses tour starts at once, and the page has one footer line (M41, m
   await tap(page.getByRole('button', { name: 'Show me around' }));
   await expect(page.locator('.tour-card')).toBeVisible({ timeout: 2500 });
 });
+
+/* ── 2.0.1 polish lane: sheets and tab switches that feel native ─────────── */
+
+/** The iPhone's status bar, as the app reports it (see ios-webkit.spec.ts). */
+async function asAppWithNotch(page: Page) {
+  await page.addInitScript(() => {
+    const apply = () => document.documentElement?.style.setProperty('--safe-area-inset-top', '59px');
+    apply();
+    document.addEventListener('DOMContentLoaded', apply);
+  });
+}
+
+test('the Add a transaction sheet stops below the status bar (polish)', async ({ page, hasTouch }) => {
+  test.skip((page.viewportSize()?.width ?? 1280) > 560, 'A centred dialog on wide screens, not a bottom sheet.');
+  await asAppWithNotch(page);
+  await page.goto('/tools/expenses');
+  await press(hasTouch)(page.getByRole('button', { name: 'Add expense' }).first());
+  const sheet = page.getByRole('dialog', { name: /transaction/i });
+  await expect(sheet).toBeVisible();
+  // Its amount field takes focus, so on a phone the keyboard bar is up and the
+  // sheet has the least room it ever gets.
+  await page.waitForTimeout(500);
+  const top = await sheet.evaluate((el) => el.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(59 + 10 - 1);
+});
+
+type Probe = Window & { __probe?: unknown };
+
+test('a closed sheet slides away without blocking the page (polish)', async ({ page, hasTouch }) => {
+  const tap = press(hasTouch);
+  await page.goto('/tools/expenses');
+  await tap(page.getByRole('button', { name: 'Add expense' }).first());
+  const sheet = page.getByRole('dialog', { name: /transaction/i });
+  await expect(sheet).toBeVisible();
+  await page.waitForTimeout(400);
+
+  // Read the exit copy the moment it lands, however briefly it is on screen.
+  await page.evaluate(() => {
+    const w = window as Probe;
+    w.__probe = null;
+    const watch = new MutationObserver(() => {
+      const ghost = document.querySelector('.fx-exit-ghost');
+      if (!ghost) return;
+      watch.disconnect();
+      const hit = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+      w.__probe = {
+        hidden: ghost.getAttribute('aria-hidden'),
+        inert: ghost.hasAttribute('inert'),
+        labelled: ghost.querySelectorAll('[id], [role], [aria-modal]').length,
+        passThrough: !hit?.closest('.fx-exit-ghost'),
+        dialogs: document.querySelectorAll('[role="dialog"]').length,
+        moving: ghost.getAnimations({ subtree: true }).length > 0,
+      };
+    });
+    watch.observe(document.body, { childList: true });
+  });
+  await tap(sheet.getByRole('button', { name: 'Close' }).first());
+
+  // The sheet itself is gone at once; what leaves is an unlabelled, inert
+  // picture of it that a tap goes straight through.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as Probe).__probe)).toEqual({
+    hidden: 'true', inert: true, labelled: 0, passThrough: true, dialogs: 0, moving: true,
+  });
+  await expect(page.locator('.fx-exit-ghost')).toHaveCount(0, { timeout: 2000 });
+});
+
+test('the first switch from Home keeps Home on screen until the next page is ready (polish)', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The tab bar is the phone navigation.');
+  await page.goto('/tools/dashboard');
+  await expect(page.locator('.wrap h1').first()).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  // Count the frames in which the page shows no heading at all, from the tap
+  // until Budget has rendered.
+  await page.evaluate(() => {
+    const w = window as Probe;
+    w.__probe = null;
+    let frames = 0;
+    const t0 = performance.now();
+    const tick = () => {
+      const h1 = document.querySelector('.wrap h1');
+      if (!h1) frames += 1;
+      if (location.pathname === '/tools/budget' && h1 && !document.querySelector('[aria-label="Loading your data"]')) w.__probe = frames;
+      else if (performance.now() - t0 > 10_000) w.__probe = -1;
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.locator('nav.fx-mobnav').getByRole('link', { name: 'Budget', exact: true }).tap();
+  await expect.poll(() => page.evaluate(() => (window as Probe).__probe)).toBe(0);
+});

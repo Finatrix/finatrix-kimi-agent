@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useCloseOnBack } from '../../hooks/useCloseOnBack';
 import { useSheetDrag } from '../../hooks/useSheetDrag';
+import { useExitMotion } from '../../hooks/useExitMotion';
 import { useCurrency } from '../CurrencyContext';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
@@ -141,6 +142,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
   const headRef = useRef<HTMLElement>(null);
   // Below 768px the panel is a bottom sheet: pull its header down to close.
   useSheetDrag(cardRef, headRef, onClose, '(max-width: 767px)');
+  useExitMotion(cardRef, '.fx-ai-backdrop');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
