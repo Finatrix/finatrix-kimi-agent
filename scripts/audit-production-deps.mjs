@@ -56,17 +56,6 @@ const ACCEPTED = {
       + 'tarball as a production dependency is the larger supply-chain risk.',
     until: 'a SheetJS reader is needed, or a fixed version reaches the npm registry',
   },
-  dompurify: {
-    why:
-      'Both advisories (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j) are '
-      + 'SAFE_FOR_TEMPLATES bypasses. DOMPurify is not a FinatriX dependency: it '
-      + 'comes only with jsPDF, which calls it solely from doc.html() and never '
-      + 'with SAFE_FOR_TEMPLATES. FinatriX never calls doc.html() or DOMPurify, '
-      + 'so DOMPurify never runs. Enforced by '
-      + 'src/test/dompurify-unreachable.test.ts. A fixed release is on the '
-      + 'registry; this entry only bridges until the lockfile takes it.',
-    until: 'package-lock.json resolves the fixed DOMPurify, or FinatriX starts calling jsPDF html() or DOMPurify',
-  },
 };
 
 function runAudit() {
