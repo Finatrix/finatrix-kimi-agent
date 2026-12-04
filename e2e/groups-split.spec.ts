@@ -141,6 +141,8 @@ test.describe('Groups: Split costs', () => {
     await expect(form.getByLabel('Equally')).toBeChecked();
     await form.getByLabel(/^Amount/).fill('1000');
     await form.getByLabel('Merchant').fill('Beach shack');
+    // Nothing suggests a category for this merchant, and none is assumed.
+    await form.getByRole('button', { name: /^Eating Out/ }).click();
 
     // Exact amounts must add up: the form says how much is left.
     await form.getByLabel('Exact amounts').check();

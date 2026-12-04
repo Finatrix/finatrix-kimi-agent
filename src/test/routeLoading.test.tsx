@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import {
   SLOW_ROUTE_MS, isRouteLoadingSlow, subscribeRouteLoading, trackRouteLoad,
 } from '../tools/lib/routeLoading';
@@ -61,8 +61,10 @@ describe('route loading cue', () => {
 
   it('shows the bar and says "Loading page" only while a download is slow', async () => {
     vi.useFakeTimers();
-    render(<RouteLoadingBar />);
-    const bar = screen.getByRole('status');
+    const { container } = render(<RouteLoadingBar />);
+    const bar = container.querySelector<HTMLElement>('.fx-route-loading')!;
+    expect(bar).toHaveAttribute('aria-live', 'polite');
+    expect(bar).not.toHaveAttribute('role'); // never a second status beside the page's own
     expect(bar).not.toHaveAttribute('data-active');
     expect(bar).toBeEmptyDOMElement();
 

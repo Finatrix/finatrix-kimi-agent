@@ -88,7 +88,11 @@ test('the switch fits a 320px phone with 44px targets', async ({ page, hasTouch 
 
 test('choosing Track expenses only in onboarding sets the Expense Tracker mode', async ({ page, hasTouch }) => {
   await page.goto('/welcome');
-  await page.getByRole('textbox', { name: 'Monthly income (after tax)' }).fill('5000');
+  const income = page.getByRole('textbox', { name: 'Monthly income (after tax)' });
+  await income.fill('5000');
+  // On a phone the formula key bar sits over the page while the field has
+  // focus; a person closes the keyboard before tapping Continue.
+  await income.blur();
   const next = page.getByRole('button', { name: 'Continue', exact: true });
   await press(next, hasTouch);
   await press(next, hasTouch);
