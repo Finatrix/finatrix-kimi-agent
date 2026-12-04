@@ -725,9 +725,9 @@ body.fx-has-add-fab .fx-tools .wrap { padding-bottom: calc(18px + var(--ctl-h-lg
    rather than by whatever line-height its font size happens to inherit — the
    reason Export/Organise measured 39.5px while every other control measured a
    round number. Centring is now explicit instead of incidental. */
-.fx-tools .btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; padding: 14px; border: var(--ctl-bw) solid #B8962E; border-radius: var(--ctl-pill); font-size: 15px; font-weight: 600; letter-spacing: .01em; cursor: pointer; font-family: inherit; transition: transform var(--ctl-trans), box-shadow var(--ctl-trans), background-color 200ms ease; text-align: center; background: #D4AF37; color: #1a1400; box-shadow: 0 4px 14px -6px rgba(212,175,55,.45); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.fx-tools .btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; padding: 14px; border: var(--ctl-bw) solid #B8962E; border-radius: var(--ctl-pill); font-size: 15px; font-weight: 600; letter-spacing: .01em; cursor: pointer; font-family: inherit; transition: transform var(--ctl-trans), scale var(--ctl-trans), translate var(--ctl-trans), box-shadow var(--ctl-trans), background-color 200ms ease; text-align: center; background: #D4AF37; color: #1a1400; box-shadow: 0 4px 14px -6px rgba(212,175,55,.45); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .fx-tools .btn:hover { transform: translateY(-2px); background: #E0BC4B; box-shadow: 0 8px 22px -8px rgba(212,175,55,.6); }
-.fx-tools .btn:active { scale: .97; translate: 0 1px; background: #C9A431; }
+.fx-tools .btn:active { scale: .97; translate: 0 1px; background: #C9A431; transition-duration: 60ms; }
 .fx-tools .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .fx-tools .btn:disabled { cursor: default; opacity: .5; transform: none; box-shadow: none; }
 .fx-tools .btn-ghost { background: var(--fill-03); color: var(--ink); border: 1px solid var(--hair); box-shadow: none; }
