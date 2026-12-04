@@ -59,6 +59,10 @@ const syncLabel: Record<SyncStatus, string> = {
   offline: 'On this device',
   error: 'Sync error',
 };
+/** A save taking this long after the last change shows "Saving…"; a quicker one never does. */
+const SLOW_SAVE_MS = 1500;
+/** After a failed save, try again by itself after each of these waits. */
+const RETRY_DELAYS_MS = [2000, 8000, 30000];
 const syncColor: Record<SyncStatus, string> = {
   idle: 'text-ink-3',
   saving: 'text-accent-text',
@@ -367,24 +371,95 @@ export default function ToolsLayout() {
       if (!canPushRef.current) return;
       void pushLocalToCloud(uid);
     };
+    let inFlight = false;
+    let again = false;
+    let disposed = false;
+    let retries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let slowTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearRetry = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+    };
+    /**
+     * "Saving…" only for a slow save. A quick one lands within SLOW_SAVE_MS and
+     * the label simply stays on "Saved to your account" instead of flickering
+     * on every keystroke.
+     */
+    const markSaving = () => {
+      setSync((s) => (s === 'saved' ? s : 'saving'));
+      if (slowTimer) clearTimeout(slowTimer);
+      slowTimer = setTimeout(() => {
+        slowTimer = null;
+        setSync('saving');
+      }, SLOW_SAVE_MS);
+    };
+    const settle = (s: SyncStatus) => {
+      if (slowTimer) clearTimeout(slowTimer);
+      slowTimer = null;
+      setSync(s);
+      if (s !== 'error') {
+        retries = 0;
+        return;
+      }
+      // SyncFailureNotice promises "FinatriX will keep trying": a few tries on
+      // its own, further apart each time. After those, or while offline, the
+      // tab, the network or the next edit tries again.
+      if (retries >= RETRY_DELAYS_MS.length || navigator.onLine === false) return;
+      clearRetry();
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        retries += 1;
+        if (canPushRef.current && !saveTimer.current && hasPendingCloudChanges(uid)) void save();
+      }, RETRY_DELAYS_MS[retries]);
+    };
+    /**
+     * Upload, one save at a time. Two at once from this device collide: the
+     * second finds the row moved by the first, downloads it, merges and writes
+     * again, and as every write is a compare-and-set (m81) a third collision
+     * ends as a failed save. A change made while a save is uploading waits for
+     * it, then goes up in one more save.
+     */
+    const save = async () => {
+      if (inFlight) {
+        again = true;
+        return;
+      }
+      inFlight = true;
+      clearRetry();
+      let s: SyncStatus = 'error';
+      try {
+        s = await pushLocalToCloud(uid);
+      } finally {
+        inFlight = false;
+      }
+      if (disposed) return;
+      if (again) {
+        again = false;
+        void save();
+        return;
+      }
+      settle(s);
+    };
     const schedule = (key: string | null) => {
       if (!readyRef.current) return; // seeding in progress — its own explicit push handles it
       if (key && !SYNC_KEYS.includes(key)) return;
       recordPendingCloudChange(uid, key);
       if (!canPushRef.current) return;
-      setSync('saving');
+      retries = 0;
+      markSaving();
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(async () => {
+      saveTimer.current = setTimeout(() => {
         saveTimer.current = null;
-        const s = await pushLocalToCloud(uid);
-        setSync(s);
+        void save();
       }, 700);
     };
     /** A save that never landed gets another try when the tab or network returns. */
     const retry = () => {
       if (!canPushRef.current || saveTimer.current || !hasPendingCloudChanges(uid)) return;
-      setSync('saving');
-      void pushLocalToCloud(uid).then(setSync);
+      retries = 0;
+      markSaving();
+      void save();
     };
     // Merged cloud data landing here is not the user editing anything.
     const offWrite = onLocalWrite((key, origin) => {
@@ -403,6 +478,9 @@ export default function ToolsLayout() {
     window.addEventListener('online', retry);
     window.addEventListener('pagehide', flush);
     return () => {
+      disposed = true;
+      clearRetry();
+      if (slowTimer) clearTimeout(slowTimer);
       offWrite();
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisibility);

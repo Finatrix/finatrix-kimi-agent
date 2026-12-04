@@ -76,6 +76,11 @@ function createStore(): FxStore {
     set(key: string, value: string): boolean {
       try {
         if (ok) {
+          // Writing what is already stored changes nothing, so nobody is told:
+          // no cloud save and no re-read for a page that only re-saved what it
+          // loaded (the Budget page does on every visit). A value held only in
+          // memory after a failed write still tries to reach localStorage.
+          if (!mem.has(key) && localStorage.getItem(key) === value) return true;
           localStorage.setItem(key, value);
           mem.delete(key); // localStorage is authoritative again
           notifyWrite(key);
