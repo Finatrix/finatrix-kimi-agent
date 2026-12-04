@@ -809,6 +809,34 @@ html.fx-kbbar-open .fx-imp-overlay { bottom: var(--fx-kbbar-space, 0px); }
 html.fx-kbbar-open .fx-sheet-card,
 html.fx-kbbar-open .fx-tx-card,
 html.fx-kbbar-open .fx-imp-card { max-height: min(94dvh, 100%); }
+/* Bottom sheets stop short of the status bar, as a system sheet does. A tall
+   sheet, or any sheet once the keyboard has shrunk the app's web view, grew to
+   the top of the screen and put "Add a transaction" and its Close button under
+   the clock and battery. The gap is the top inset plus a sliver (10px on a
+   browser tab, where the inset is 0). `html` lifts these over each sheet's own
+   phone rules, which set `padding: 0`. */
+@media (max-width: 560px) {
+  html .fx-sheet-overlay,
+  html .fx-tx-overlay { padding-top: calc(var(--fx-safe-top) + 10px); }
+  html .fx-sheet-card,
+  html .fx-tx-card { max-height: min(94dvh, 100%); }
+}
+@media (max-width: 720px) {
+  html .fx-imp-overlay { padding-top: calc(var(--fx-safe-top) + 10px); }
+  html .fx-imp-card { max-height: min(96dvh, 100%); }
+}
+/* Scrolling a sheet past its end stops at the sheet, instead of bouncing the
+   page it covers (the other sheets' scrollers already say so). */
+.fx-tx-card,
+.fx-imp-body { overscroll-behavior: contain; }
+/* The picture of a closed sheet sliding away (hooks/useExitMotion). Its own
+   entrance must not replay, and it never takes a tap. */
+.fx-exit-ghost,
+.fx-exit-ghost * {
+  animation: none !important;
+  transition: none !important;
+  pointer-events: none !important;
+}
 
 /* Large system font (html.fx-text-lg — src/native/bridge.ts syncTextZoom).
    WebView text zoom grows the text but not the viewport, so the app bar's one

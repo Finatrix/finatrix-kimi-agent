@@ -3,6 +3,7 @@ import { useInertOutside } from '../../hooks/useInertOutside';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useSheetDrag } from '../../hooks/useSheetDrag';
+import { useExitMotion } from '../../hooks/useExitMotion';
 import { Icon, type IconName } from './Icon';
 import { SECTION_LABEL, type CatKey } from '../lib/budget';
 import { SECTION_COLOR } from '../lib/sectionColors';
@@ -355,6 +356,7 @@ export default function TransactionModal({
   const cardRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<HTMLDivElement>(null);
   useSheetDrag(cardRef, dragRef, onClose);
+  useExitMotion(cardRef, '.fx-tx-overlay');
   const amountRef = useRef<HTMLInputElement>(null);
   const chargedRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
