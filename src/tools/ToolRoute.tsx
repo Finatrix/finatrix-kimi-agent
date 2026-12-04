@@ -74,10 +74,21 @@ export default function ToolRoute() {
   // would be noise, and the reference page is nothing but methodology already.
   const isPublicTool = (TOOL_IDS as readonly string[]).includes(id);
 
+  // The page suspends into the shell's boundary (ToolsLayout), which is already
+  // on screen. A navigation is a transition, so React keeps the page being
+  // left in place until this one is ready. A boundary of its own here was new
+  // on every switch from Home: it flashed a blank fallback and React then held
+  // the page back for its fallback throttle, so the first tap on a tab took
+  // ~350ms even with the code already loaded. Only the educational footer, far
+  // below the fold, waits on its own.
   return (
-    <Suspense fallback={<div style={{ minHeight: '50svh' }} aria-hidden="true" />}>
+    <>
       <Page key={`${id}:${marketId}:${currency}`} />
-      {isPublicTool && <ToolEducation toolId={id as ToolId} />}
-    </Suspense>
+      {isPublicTool && (
+        <Suspense fallback={null}>
+          <ToolEducation toolId={id as ToolId} />
+        </Suspense>
+      )}
+    </>
   );
 }
