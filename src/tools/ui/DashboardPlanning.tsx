@@ -6,6 +6,7 @@ import { currentMonth, monthLabel, prevMonth } from '../lib/month';
 import { loadExpenses } from '../lib/expense';
 import { loadCatViewFor } from '../lib/budgetCatsMonth';
 import type { BudgetStore } from '../lib/budget';
+import { useBudgetLinked } from '../lib/budgetLink';
 import { emergencyPlan, loadPlanning, monthlyReview, recurringKey, recurringPayments, savePlanning, PLANNING_KEY, type PlanningState } from '../lib/planning';
 import { ymdLocal } from '../../lib/date';
 import { useAskAi } from './AiAssistant';
@@ -45,6 +46,7 @@ export default function DashboardPlanning() {
 
 function PlanningWorkspace({ currency }: { currency: string }) {
   const { cfmt, sym } = useCurrency();
+  const linked = useBudgetLinked();
   const [month, setMonth] = useState(() => prevMonth(currentMonth()));
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState(() => loadPlanning(currency));
@@ -93,7 +95,7 @@ function PlanningWorkspace({ currency }: { currency: string }) {
           <dl className="fx-plan-stats">
             <div><dt>Recorded spending</dt><dd>{cfmt(review.consumedTotal)}</dd></div>
             <div><dt>Savings, investments & transfers</dt><dd>{cfmt(review.setAsideTotal)}</dd></div>
-            <div><dt>Income in your budget</dt><dd>{review.plannedIncome === null ? 'Not entered' : cfmt(review.plannedIncome)}</dd></div>
+            <div><dt>{linked ? 'Income in your budget' : 'Income'}</dt><dd>{review.plannedIncome === null ? 'Not entered' : cfmt(review.plannedIncome)}</dd></div>
           </dl>
           <p>{review.difference === null ? 'Add entries for the previous month to compare spending.' : `${cfmt(Math.abs(review.difference))} ${review.difference >= 0 ? 'more' : 'less'} spending than ${monthLabel(prevMonth(month))}. This compares recorded totals, not equal days of the month.`}</p>
         </> : <p className="fx-plan-note">No payments recorded for {monthLabel(month)}. <Link to="/tools/expenses">Add or import your expenses</Link> to build a review.</p>}
@@ -151,11 +153,7 @@ function PlanningWorkspace({ currency }: { currency: string }) {
               // Money is MoneyField, never `type="number"`: a number input reports
               // '' for "12.", which this numeric state turned into 0 and wiped.
               return <div className="fx-plan-field" key={field}><label htmlFor={id}>{label}</label>{field === 'months'
-                ? <input id={id} className="fi" type="number" inputMode="numeric" min={1} max={24} step={1} value={state.emergency.months || ''} onChange={e => {
-                  const value = Number(e.target.value);
-                  if (!Number.isFinite(value) || value < 0 || value > 1e12) return;
-                  commit(Math.min(24, Math.max(1, Math.round(value))));
-                }} />
+                ? <MonthsField id={id} value={state.emergency.months} onCommit={commit} />
                 : <MoneyField id={id} className="fi" sym={sym} value={state.emergency[field]} onCommit={commit} />}</div>;
             })}
           </div>
@@ -174,4 +172,26 @@ function PlanningWorkspace({ currency }: { currency: string }) {
     </section>
     <p role="status">{status}</p>
   </div>;
+}
+
+/**
+ * Months of cover: a whole-number count, 1–24.
+ *
+ * The box shows what is being typed, and only a complete number is saved. It
+ * used to clamp every keystroke, so clearing it to retype saved 1 and put "1"
+ * straight back in the box (m46). An empty or unreadable box now commits
+ * nothing, and on leaving it shows the saved value again.
+ */
+function MonthsField({ id, value, onCommit }: { id: string; value: number; onCommit: (months: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <input id={id} className="fi" type="number" inputMode="numeric" min={1} max={24} step={1}
+    value={draft ?? (value || '')}
+    onChange={e => {
+      const raw = e.target.value;
+      setDraft(raw);
+      const n = Number(raw);
+      if (raw.trim() === '' || !Number.isFinite(n) || n < 0 || n > 1e12) return;
+      onCommit(Math.min(24, Math.max(1, Math.round(n))));
+    }}
+    onBlur={() => setDraft(null)} />;
 }

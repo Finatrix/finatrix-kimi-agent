@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useInertOutside } from '../../hooks/useInertOutside';
 import { useSheetDrag } from '../../hooks/useSheetDrag';
+import { useExitMotion } from '../../hooks/useExitMotion';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -38,6 +39,7 @@ export function ToolSheet({
   useBodyScrollLock(true);
   useInertOutside(cardRef);
   useSheetDrag(cardRef, headRef, onClose);
+  useExitMotion(cardRef, '.fx-sheet-overlay');
 
   useLayoutEffect(() => {
     const opener = document.activeElement as HTMLElement | null;

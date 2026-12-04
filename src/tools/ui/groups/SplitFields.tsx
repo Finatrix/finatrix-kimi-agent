@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { AmountInput } from '../AmountInput';
 import { MoneyField } from '../MoneyField';
 import { checkSplit, type SplitRule } from '../../lib/groupSplit';
 import { splitDraftOf, type SplitPerson, type SplitState } from '../../lib/groupSplitForm';
@@ -69,9 +70,12 @@ export function SplitFields({ people, meId, state, onChange, amountPaise, money,
                 <span className="fx-grp-name">{nameOf(p)}</span>
               </label>
               {on && state.rule === 'shares' && (
-                <input className="fi" style={{ width: 72, textAlign: 'right' }} type="text" inputMode="decimal" aria-label={`${possessive(p)} share`}
-                  placeholder="1" value={state.weights[p.id] ?? ''}
-                  onChange={(e) => set({ weights: { ...state.weights, [p.id]: e.target.value } })} />
+                // Not money, but typed like it: "1.5" or "3/2" (M9).
+                <span style={{ width: 72 }}>
+                  <AmountInput id={`${uid}-w-${p.id}`} className="fi fx-grp-weight" sym="" ariaLabel={`${possessive(p)} share`}
+                    placeholder="1" value={state.weights[p.id] ?? ''}
+                    onChange={(v) => set({ weights: { ...state.weights, [p.id]: v } })} />
+                </span>
               )}
               {on && state.rule === 'exact' && (
                 <span style={{ width: 120 }}>

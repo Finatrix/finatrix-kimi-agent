@@ -21,6 +21,7 @@ import { computeInvestMatch, IM_RL, type ImAnswers } from './investmatch';
 import { investAnswerError } from './comparisonAssist';
 import { buildProfile, calcWealth } from './lifemap';
 import { readActivity } from './activity';
+import { budgetLinked } from './budgetLink';
 import { changeBetween, computeNetWorth, hasForeignAccounts, loadAccounts, netWorthSeries, type Change } from './netWorth';
 import { loadMarket, marketFor } from './markets';
 import { converterTo, effectiveRates } from './fx';
@@ -58,8 +59,18 @@ export interface DashboardSnapshot {
 
   income: number | null;
   monthlySpend: number | null;
+  /** The part of `monthlySpend` saved, invested or transferred (`splitOutflow`). */
+  monthlySetAside: number | null;
+  /** Needs and wants only — `monthlySpend` less what was set aside. */
+  monthlySpending: number | null;
   netCashflow: number | null;
   savingsRatePct: number | null;
+  /**
+   * False when the Expense Tracker is set to "Track expenses only"
+   * (lib/budgetLink.ts): Home leaves out the plan's figures and nudges, and
+   * the insights below carry none of them.
+   */
+  budgetLinked: boolean;
 
   goal: {
     name: string;
@@ -419,7 +430,7 @@ export function readDashboard(): DashboardSnapshot {
   const pillars: Pillar[] = [
     { id: 'budget', label: 'Budget', href: '/tools/budget', done: budgetDone, detail: budgetDone && income ? 'Income & plan set' : 'Plan your 50/30/20' },
     { id: 'expenses', label: 'Track spending', href: '/tools/expenses', done: expensesDone, detail: expensesDone ? 'Logging expenses' : 'Log your first expense' },
-    { id: 'goals', label: 'Set a goal', href: '/tools/goals', done: goalsDone, detail: goalsDone && goal ? goal.name : 'Work back to a monthly SIP' },
+    { id: 'goals', label: 'Set a goal', href: '/tools/goals', done: goalsDone, detail: goalsDone && goal ? goal.name : 'Work back to a monthly amount' },
     { id: 'investmatch', label: 'Invest', href: '/tools/investmatch', done: investDone, detail: investDone && invest ? `${invest.profile} illustration` : 'Illustrate a mix for your risk' },
     { id: 'parksmart', label: 'Compare cash options', href: '/tools/parksmart', done: parkUsed, detail: parkUsed ? 'Cash options explored' : 'Compare short-term, post-tax returns' },
     { id: 'peercompare', label: 'Benchmark', href: '/tools/peercompare', done: peerUsed, detail: peerUsed ? 'Compared to peers' : 'See where you stand' },
@@ -445,8 +456,11 @@ export function readDashboard(): DashboardSnapshot {
     : `Based on ${parts.length} of ${totalPillars} areas you've set up.`;
 
   // ── Insights (honest, derived — reuse the tools' own guidance) ───────────
+  const linked = budgetLinked();
   const insights: DashboardSnapshot['insights'] = [];
-  if (savingsRatePct != null) {
+  // The planned savings rate and Budget Builder's tips come from the budget,
+  // so a track-only user is not given them.
+  if (linked && savingsRatePct != null) {
     if (savingsRatePct >= 20) insights.push({ tone: 'ok', text: `You're saving ${savingsRatePct}% of income — at or above the 20% target.` });
     else if (savingsRatePct > 0) insights.push({ tone: 'info', text: `You're saving ${savingsRatePct}% of income. Nudging toward 20% compounds meaningfully.` });
   }
@@ -470,11 +484,12 @@ export function readDashboard(): DashboardSnapshot {
     if (deltaPct >= 15) insights.push({ tone: 'warn', text: `Spending is up ${deltaPct}% vs last month — worth a quick look at what changed.` });
     else if (deltaPct <= -15) insights.push({ tone: 'ok', text: `Spending is down ${Math.abs(deltaPct)}% vs last month — nice discipline.` });
   }
-  budgetTips.forEach((t) => { if (insights.length < 3) insights.push(t); });
+  if (linked) budgetTips.forEach((t) => { if (insights.length < 3) insights.push(t); });
   if (goal && goal.progressPct > 0 && insights.length < 3) insights.push({ tone: 'info', text: `${goal.name} is ${goal.progressPct}% funded — keep the SIP running to stay on track.` });
 
   // ── Next best action ─────────────────────────────────────────────────────
-  const firstTodo = pillars.find((p) => !p.done);
+  // Track-only: planning a budget is never the step suggested next.
+  const firstTodo = pillars.find((p) => !p.done && (linked || p.id !== 'budget'));
   const nextAction = firstTodo
     ? { href: firstTodo.href, label: firstTodo.label, reason: firstTodo.detail }
     : null;
@@ -516,8 +531,11 @@ export function readDashboard(): DashboardSnapshot {
     healthBasis,
     income,
     monthlySpend,
+    monthlySetAside: thisMonthSetAside,
+    monthlySpending: thisMonthConsumed,
     netCashflow,
     savingsRatePct,
+    budgetLinked: linked,
     goal,
     invest,
     netWorth,
@@ -527,7 +545,8 @@ export function readDashboard(): DashboardSnapshot {
     pillars,
     nextAction,
     achievements,
-    recommendations: recommendations.slice(0, 2),
+    // Track-only: no "rebalance your budget" or "find room to save" nudges.
+    recommendations: recommendations.filter((r) => linked || r.href !== '/tools/budget').slice(0, 2),
     recentActivity,
     updatedAt: Date.now(),
   };

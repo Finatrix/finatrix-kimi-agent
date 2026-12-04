@@ -2,7 +2,8 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { runRemoteApply, store } from './lib/storage';
 import { TOMBSTONE_KEY } from './lib/expenseTombstones';
 import { clearPhotos } from '../lib/billPhotos';
-import { mergeCloudBlob, SPLIT_ENTRIES_KEY, SPLIT_PEOPLE_KEY, TRIPS_KEY } from './lib/syncMerge';
+import { BUDGET_LINK_KEY, mergeCloudBlob, SPLIT_ENTRIES_KEY, SPLIT_PEOPLE_KEY, TRIPS_KEY } from './lib/syncMerge';
+import { fitsCloudRow } from './cloudSyncLimit';
 
 /**
  * Cloud sync bridge for the tools.
@@ -76,6 +77,10 @@ export const SYNC_KEYS = [
   // id like trips, deletions kept as `deletedAt` records.
   SPLIT_PEOPLE_KEY,
   SPLIT_ENTRIES_KEY,
+  // Expense Tracker: linked to the budget, or tracking expenses only
+  // (lib/budgetLink.ts). How someone runs their money, so it travels; the later
+  // choice wins a merge (`mergeBudgetLink` in lib/syncMerge.ts).
+  BUDGET_LINK_KEY,
 ];
 /**
  * Sensitive statement drafts stay on this device but belong to its account.
@@ -91,8 +96,11 @@ export const SYNC_KEYS = [
  * groups and its queue of group changes waiting to upload. Neither is synced:
  * groups live in their own server tables. The queue is also tagged with the
  * account that made each change, and only that account's session sends it.
+ *
+ * `fx_restore_undo` (lib/backupRestore.ts) is the account's data from just
+ * before a backup was restored, kept so the restore can be undone.
  */
-export const ACCOUNT_LOCAL_KEYS = ['fx_import_staged', 'fx_sub_radar', 'fx_money_cal', 'fx_groups', 'fx_group_outbox', 'fx_group_share_cursor', 'fx_group_seen', 'fx_locker'];
+export const ACCOUNT_LOCAL_KEYS = ['fx_import_staged', 'fx_sub_radar', 'fx_money_cal', 'fx_groups', 'fx_group_outbox', 'fx_group_share_cursor', 'fx_group_seen', 'fx_locker', 'fx_restore_undo'];
 const LAST_UID_KEY = 'fx_last_uid';
 const PENDING_KEY = 'fx_sync_pending';
 
@@ -164,8 +172,13 @@ let localGeneration = 0;
 // mount before it.
 export function clearSyncedLocal() {
   localGeneration += 1;
-  [...SYNC_KEYS, ...ACCOUNT_LOCAL_KEYS].forEach((k) => store.remove(k));
-  store.remove(PENDING_KEY);
+  // Tagged as remote: clearing an account off this device is not the user
+  // editing, so the shell must not schedule a push of the now-empty keys, and
+  // open pages re-read rather than write their copy back.
+  runRemoteApply(() => {
+    [...SYNC_KEYS, ...ACCOUNT_LOCAL_KEYS].forEach((k) => store.remove(k));
+    store.remove(PENDING_KEY);
+  });
   // The bill locker's photos belong to the same account as its records.
   void clearPhotos();
 }
@@ -294,9 +307,19 @@ export async function pushLocalToCloud(userId: string): Promise<SyncStatus> {
   const generation = localGeneration;
   const pendingKeys = new Set(Object.keys(pendingChanges(userId)));
   let local = snapshotLocal();
+  // Nothing here and nothing waiting: this device was just cleared (signed
+  // out, or another account took over). That has nothing to give the account,
+  // and a merge would write its data back onto a device that no longer holds
+  // it. A key the person removed themselves is pending, so that still saves.
+  if (!pendingKeys.size && SYNC_KEYS.every((key) => local[key] == null)) return 'idle';
   let blob: Record<string, string> = {};
   for (const [key, value] of Object.entries(local)) if (value != null) blob[key] = value;
   let staleLocal = false;
+  // The database refuses a row over its cap; uploading megabytes it will refuse helps nobody.
+  if (!fitsCloudRow(blob)) {
+    console.warn('Cloud backup skipped: saved data is over the cloud size limit.');
+    return 'error';
+  }
 
   /** Fold in a row another device wrote, and show its rows here too. */
   const reconcile = (row: CloudRow): boolean => {
@@ -328,43 +351,55 @@ export async function pushLocalToCloud(userId: string): Promise<SyncStatus> {
     return 'saved';
   };
 
-  // The last attempt drops the version check. By then the blob merges this device
-  // with a row read moments ago, and saving the user's data matters more than a
-  // race two rounds could not settle.
+  // Every write is a compare-and-set, the last attempt included: a write that
+  // lands without the check can flatten a copy another device saved between our
+  // read and our write. A race three rounds cannot settle returns 'error' with
+  // the changes still pending, so the next push merges and tries again.
   const MAX_ATTEMPTS = 3;
   try {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const baseline = seenVersion?.userId === userId ? seenVersion.updatedAt : null;
-      const lastChance = attempt === MAX_ATTEMPTS - 1;
+      let baseline = seenVersion?.userId === userId ? seenVersion.updatedAt : null;
 
-      if (baseline && !lastChance) {
-        const { data, error } = await supabase
-          .from('tool_data')
-          .update({ data: blob, updated_at: new Date().toISOString() })
-          .eq('user_id', userId)
-          .eq('updated_at', baseline)
-          .select('updated_at')
-          .maybeSingle();
-        if (error) return 'error';
-        if (data) return saved(data.updated_at);
+      if (!baseline) {
+        // No version yet, or another device moved the row: read and merge first.
+        const { row, error: readError } = await readRow(userId);
+        if (readError) return 'error';
+        if (row) {
+          if (!reconcile(row)) return 'error';
+          // The merge can pull in another device's rows: check the size again, or
+          // the database refuses the write on every retry.
+          if (!fitsCloudRow(blob)) {
+            console.warn('Cloud backup skipped: saved data is over the cloud size limit.');
+            return 'error';
+          }
+          baseline = seenVersion?.userId === userId ? seenVersion.updatedAt : null;
+          if (!baseline) return 'error';
+        } else {
+          // No row yet. Insert, never upsert: if another device creates the row
+          // first, this fails and the next round merges with what it wrote.
+          rememberVersion(userId, null);
+          const { data, error } = await supabase
+            .from('tool_data')
+            .insert({ user_id: userId, data: blob, updated_at: new Date().toISOString() })
+            .select('updated_at')
+            .maybeSingle();
+          if (!error) return saved(data?.updated_at);
+          if (error.code !== '23505') return 'error';
+          continue;
+        }
       }
 
-      // No version yet, or another device moved the row: read it before writing.
-      const { row, error: readError } = await readRow(userId);
-      if (readError) return 'error';
-      if (row) {
-        if (!reconcile(row)) return 'error';
-        if (!lastChance) continue;
-      } else {
-        rememberVersion(userId, null);
-      }
       const { data, error } = await supabase
         .from('tool_data')
-        .upsert({ user_id: userId, data: blob, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+        .update({ data: blob, updated_at: new Date().toISOString() })
+        .eq('user_id', userId)
+        .eq('updated_at', baseline)
         .select('updated_at')
         .maybeSingle();
       if (error) return 'error';
-      return saved(data?.updated_at);
+      if (data) return saved(data.updated_at);
+      // The row moved on since we read it: read it again next round.
+      rememberVersion(userId, null);
     }
     return 'error';
   } catch {

@@ -12,12 +12,15 @@ import { defineConfig, devices } from '@playwright/test';
  */
 /** The WebKit-only spec — see the `projects` note below. */
 const IOS_SPEC = /ios-webkit\.spec\.ts/;
+// The formula key bar and the phone shell (zoom, Back, tab bar) are tapped
+// for real in WebKit too: the bugs they guard (M7, M38) were iPhone-only.
+const IOS_TOUCH_FLOWS = /(?:keybar|shell-touch)\.spec\.ts/;
 // Run the shared create/edit/delete, persistence, validation, navigation and
 // market-selection journeys in WebKit too. Layout-only checks cannot catch
 // engine-specific failures in the flows people use to save their records.
 // `release-smoke` is the Deploy workflow's browser gate, so Safari's engine
 // checks the shipped bundle too.
-const IOS_SHARED_FLOWS = /(?:expense|travel|networth|smart-entry|auth-navigation|seven-markets|sitewide-automation|finance-upgrade|command-palette|export-downloads|dialog-inert|compatibility-import|compact-tools|money-story|ai-voice|ai-actions|release-smoke|groups|groups-split|locker)\.spec\.ts/;
+const IOS_SHARED_FLOWS = /(?:expense|travel|networth|smart-entry|auth-navigation|seven-markets|sitewide-automation|finance-upgrade|command-palette|export-downloads|dialog-inert|compatibility-import|compact-tools|money-story|ai-voice|ai-voice-stage|ai-actions|release-smoke|groups|groups-split|locker|signup-errors|setup-continue|track-only|route-loading)\.spec\.ts/;
 
 export default defineConfig({
   testDir: './e2e',
@@ -47,7 +50,7 @@ export default defineConfig({
     // the spec overrides the viewport for the phone it is checking. Playwright
     // refuses a browser-type change inside a describe, so it has to be pinned at
     // this level.
-    { name: 'ios-webkit', testMatch: [IOS_SPEC, IOS_SHARED_FLOWS], use: { ...devices['iPhone 16 Pro'] } },
+    { name: 'ios-webkit', testMatch: [IOS_SPEC, IOS_SHARED_FLOWS, IOS_TOUCH_FLOWS], use: { ...devices['iPhone 16 Pro'] } },
   ],
   webServer: {
     // FX_E2E_PREBUILT=1 serves the dist/ already on disk instead of building a

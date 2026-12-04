@@ -70,16 +70,20 @@ describe('workspace readiness', () => {
   it('opens and filters the data-gap queue with the shortcut', () => {
     localStorage.setItem('fx_goals', '[]');
     render(<MemoryRouter><WorkspaceNavigator /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button', { name: 'Review 1 data gaps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review 1 data gap' }));
     expect(screen.getByRole('link', { name: 'Open Reverse Goal Planner' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Open Budget Builder' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Search your tools'), { target: { value: 'nonexistent' } });
     expect(screen.getByRole('status')).toHaveTextContent('0 tools match');
   });
+  it('shows no Review button when nothing needs a review (m138)', () => {
+    render(<MemoryRouter><WorkspaceNavigator /></MemoryRouter>);
+    expect(screen.queryByRole('button', { name: /^Review \d/ })).toBeNull();
+  });
   it('data check diagnoses shapes without modifying or exposing amounts', () => {
     localStorage.setItem('fx_expenses', '{broken');
     render(<MemoryRouter><DataReadiness /></MemoryRouter>);
-    expect(screen.getByRole('status')).toHaveTextContent('1 tools need a data review');
+    expect(screen.getByRole('status')).toHaveTextContent('1 tool needs a data review');
     expect(screen.getByRole('link', { name: 'Review Expense Tracker' })).toHaveAttribute('href', '/tools/expenses');
     expect(localStorage.getItem('fx_expenses')).toBe('{broken');
   });

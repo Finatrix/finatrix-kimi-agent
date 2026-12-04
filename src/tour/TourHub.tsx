@@ -4,6 +4,8 @@ import { BrandLogo } from '../components/BrandLogo';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Icon } from '../tools/ui/Icon';
+import { useBudgetLinked } from '../tools/lib/budgetLink';
+import { chapterCopy } from './dom';
 import { chapterProgress, isOptedOut, loadProgress, resetProgress, setOptOut, stepKey } from './progress';
 import type { TourChapter } from './types';
 import '../walkthrough/walkthrough.css';
@@ -30,6 +32,7 @@ export default function TourHub({ chapters, reduced, paused, onClose, onStartFul
   const [progress, setProgress] = useState(loadProgress);
   const [offerOn, setOfferOn] = useState(() => !isOptedOut());
   const [status, setStatus] = useState('');
+  const trackOnly = !useBudgetLinked();
 
   useBodyScrollLock(true);
   useDialogFocus({ containerRef: rootRef, open: true, initialFocusRef: primaryRef });
@@ -145,6 +148,7 @@ export default function TourHub({ chapters, reduced, paused, onClose, onStartFul
           {tab === 'chapters' ? (
             <ul className="tour-chapters" aria-label="Chapters">
               {stats.per.map(({ c, seen, total, done }, i) => {
+                const { tagline } = chapterCopy(c, trackOnly);
                 const state = done ? 'Done' : seen > 0 ? `${seen} of ${total} seen` : 'Not started';
                 return (
                   <li key={c.id} style={{ ['--d' as string]: 140 + i * 70 } as CSSProperties}>
@@ -152,13 +156,13 @@ export default function TourHub({ chapters, reduced, paused, onClose, onStartFul
                       type="button"
                       className="tour-chapter"
                       onClick={() => onStartChapter(c.id)}
-                      aria-label={`Tour ${c.title}. ${c.tagline} About ${c.minutes} minute${c.minutes === 1 ? '' : 's'}, ${total} steps. ${state}.`}
+                      aria-label={`Tour ${c.title}. ${tagline} About ${c.minutes} minute${c.minutes === 1 ? '' : 's'}, ${total} steps. ${state}.`}
                     >
                       <span className="tour-chapter-top">
                         <span className="tour-chapter-ic" aria-hidden="true"><Icon name={c.icon} size={18} /></span>
                         <span className="tour-chapter-title">{c.title}</span>
                       </span>
-                      <span className="tour-chapter-tag">{c.tagline}</span>
+                      <span className="tour-chapter-tag">{tagline}</span>
                       <span className="tour-chapter-bar" aria-hidden="true">
                         <span style={{ width: `${total ? (seen / total) * 100 : 0}%`, ['--d' as string]: 140 + i * 70 } as CSSProperties} />
                       </span>

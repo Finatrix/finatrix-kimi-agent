@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
-import { Navigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
+import NotFound from '../pages/NotFound';
 import { useOptionalMarket } from './MarketContext';
 import { useOptionalCurrency } from './CurrencyContext';
 import { store } from './lib/storage';
+import { trackRouteLoad } from './lib/routeLoading';
 import { track } from '../lib/analytics';
 import { TOOL_IDS, type ToolId } from '../shared/routes';
 
@@ -19,25 +21,31 @@ const ToolEducation = lazy(() => import('./ui/ToolEducation'));
  * first-class React route — there is no iframe and no tools-app.html in the
  * running application.
  */
+/**
+ * A tool page whose download the shell can see: on a slow connection the
+ * header shows a loading bar while it arrives (lib/routeLoading).
+ */
+const page = (load: () => Promise<{ default: ComponentType }>) => lazy(trackRouteLoad(load));
+
 const TOOL_PAGES: Record<string, ComponentType> = {
-  budget: lazy(() => import('./pages/BudgetPage')),
-  expenses: lazy(() => import('./pages/ExpensePage')),
-  investmatch: lazy(() => import('./pages/InvestMatchPage')),
-  parksmart: lazy(() => import('./pages/ParkSmartPage')),
-  peercompare: lazy(() => import('./pages/PeerComparePage')),
-  goals: lazy(() => import('./pages/GoalPlannerPage')),
-  lifemap: lazy(() => import('./pages/LifeMapPage')),
-  networth: lazy(() => import('./pages/NetWorthPage')),
-  reports: lazy(() => import('./pages/ReportsPage')),
-  calendar: lazy(() => import('./pages/CalendarPage')),
-  subscriptions: lazy(() => import('./pages/SubscriptionsPage')),
-  locker: lazy(() => import('./pages/LockerPage')),
-  moneycalendar: lazy(() => import('./pages/MoneyCalendarPage')),
-  groups: lazy(() => import('./pages/GroupsPage')),
-  splits: lazy(() => import('./pages/SplitsPage')),
-  settings: lazy(() => import('./pages/SettingsPage')),
-  reference: lazy(() => import('./pages/ReferencePage')),
-  all: lazy(() => import('./pages/AllToolsPage')),
+  budget: page(() => import('./pages/BudgetPage')),
+  expenses: page(() => import('./pages/ExpensePage')),
+  investmatch: page(() => import('./pages/InvestMatchPage')),
+  parksmart: page(() => import('./pages/ParkSmartPage')),
+  peercompare: page(() => import('./pages/PeerComparePage')),
+  goals: page(() => import('./pages/GoalPlannerPage')),
+  lifemap: page(() => import('./pages/LifeMapPage')),
+  networth: page(() => import('./pages/NetWorthPage')),
+  reports: page(() => import('./pages/ReportsPage')),
+  calendar: page(() => import('./pages/CalendarPage')),
+  subscriptions: page(() => import('./pages/SubscriptionsPage')),
+  locker: page(() => import('./pages/LockerPage')),
+  moneycalendar: page(() => import('./pages/MoneyCalendarPage')),
+  groups: page(() => import('./pages/GroupsPage')),
+  splits: page(() => import('./pages/SplitsPage')),
+  settings: page(() => import('./pages/SettingsPage')),
+  reference: page(() => import('./pages/ReferencePage')),
+  all: page(() => import('./pages/AllToolsPage')),
 };
 
 export default function ToolRoute() {
@@ -62,8 +70,9 @@ export default function ToolRoute() {
     }
   }, [id, Page]);
 
-  // Unknown tool → send back to the tools index (which picks a valid tool).
-  if (!Page) return <Navigate to="/tools" replace />;
+  // Unknown or retired tool id: say so, as the edge already does with a 404,
+  // rather than silently opening some other tool.
+  if (!Page) return <NotFound />;
 
   // Only the seven indexable calculators get the educational footer. `/tools/
   // reports`, `/tools/calendar`, `/tools/settings` and `/tools/reference` are
@@ -72,10 +81,22 @@ export default function ToolRoute() {
   // would be noise, and the reference page is nothing but methodology already.
   const isPublicTool = (TOOL_IDS as readonly string[]).includes(id);
 
+  // The page suspends into the shell's boundary (ToolsLayout), which is already
+  // on screen. A navigation is a transition, so React keeps the page being
+  // left in place until this one is ready. A boundary of its own here was new
+  // on every switch from Home: it flashed a blank fallback and React then held
+  // the page back for its fallback throttle, so the first tap on a tab took
+  // ~350ms even with the code already loaded. Only the educational footer, far
+  // below the fold, waits on its own. When the code is not cached and takes
+  // longer than 300ms, the header shows a loading bar (lib/routeLoading).
   return (
-    <Suspense fallback={<div style={{ minHeight: '50svh' }} aria-hidden="true" />}>
+    <>
       <Page key={`${id}:${marketId}:${currency}`} />
-      {isPublicTool && <ToolEducation toolId={id as ToolId} />}
-    </Suspense>
+      {isPublicTool && (
+        <Suspense fallback={null}>
+          <ToolEducation toolId={id as ToolId} />
+        </Suspense>
+      )}
+    </>
   );
 }

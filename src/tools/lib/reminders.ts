@@ -143,6 +143,8 @@ export interface ReminderContext {
   upcoming: ReadonlyArray<Pick<FinEvent, 'date' | 'title' | 'type'>>;
   /** True when recorded spending is above income this month (lib/dashboard). */
   overspent: boolean;
+  /** False in "Track expenses only" (lib/budgetLink.ts): no talk of a budget. */
+  budgetLinked?: boolean;
   /**
    * Subscription renewals and free-trial ends (lib/subscriptions). They share
    * the evening slot with everything else, so they never add a notification.
@@ -206,23 +208,28 @@ function radarLinesFor(day: Date, offset: number, ctx: ReminderContext): RadarLi
   return lines;
 }
 
-function morningFor(day: Date, offset: number, now: Date, prefs: ReminderPrefs): PlannedReminder | undefined {
+/** "Track expenses only" (ReminderContext.budgetLinked): the sayings that send someone to a budget are left out. */
+const noBudgetTalk = (lines: readonly string[]) => lines.filter((line) => !/\bbudget\b/i.test(line));
+const MORNING_LINES_TRACK_ONLY = noBudgetTalk(MORNING_LINES);
+const MIDDAY_LINES_TRACK_ONLY = noBudgetTalk(MIDDAY_LINES);
+
+function morningFor(day: Date, offset: number, now: Date, prefs: ReminderPrefs, linked: boolean): PlannedReminder | undefined {
   if (!prefs.morning) return undefined;
   const at = atTime(day, prefs.morningHour, prefs.morningMinute);
   if (at.getTime() <= now.getTime()) return undefined;
   return {
     id: MORNING_IDS + offset, kind: 'morning', at, href: '/tools/dashboard',
-    title: 'Good morning', body: lineForDay(MORNING_LINES, dayNumber(day)),
+    title: 'Good morning', body: lineForDay(linked ? MORNING_LINES : MORNING_LINES_TRACK_ONLY, dayNumber(day)),
   };
 }
 
-function middayFor(day: Date, offset: number, now: Date, prefs: ReminderPrefs): PlannedReminder | undefined {
+function middayFor(day: Date, offset: number, now: Date, prefs: ReminderPrefs, linked: boolean): PlannedReminder | undefined {
   if (!prefs.midday) return undefined;
   const at = atTime(day, MIDDAY_HOUR, middayMinute(dayNumber(day)));
   if (at.getTime() <= now.getTime()) return undefined;
   return {
     id: MIDDAY_IDS + offset, kind: 'midday', at, href: '/tools/goals',
-    title: 'Midday nudge', body: lineForDay(MIDDAY_LINES, dayNumber(day)),
+    title: 'Midday nudge', body: lineForDay(linked ? MIDDAY_LINES : MIDDAY_LINES_TRACK_ONLY, dayNumber(day)),
   };
 }
 
@@ -270,7 +277,9 @@ function eveningFor(
       title: ctx.overspent ? 'Spending is above income this month' : 'Your month so far',
       body: ctx.overspent
         ? 'Open FinatriX to see which categories moved.'
-        : 'See how this month is going against your budget.',
+        : ctx.budgetLinked === false
+          ? 'See how this month’s spending is going.'
+          : 'See how this month is going against your budget.',
     };
   }
 
@@ -298,14 +307,15 @@ export function planReminders(now: Date, prefs: ReminderPrefs, ctx: ReminderCont
   if (prefs.enabled !== true) return [];
   const todayKey = ymdLocal(now);
   const loggedToday = ctx.expenses.some((e) => e.date === todayKey);
+  const linked = ctx.budgetLinked !== false;
   const plan: PlannedReminder[] = [];
 
   for (let offset = 0; offset < REMINDER_HORIZON_DAYS; offset += 1) {
     const day = new Date(now);
     day.setDate(day.getDate() + offset);
     for (const slot of [
-      morningFor(day, offset, now, prefs),
-      middayFor(day, offset, now, prefs),
+      morningFor(day, offset, now, prefs, linked),
+      middayFor(day, offset, now, prefs, linked),
       eveningFor(day, offset, now, prefs, ctx, loggedToday),
     ]) {
       if (slot) plan.push(slot);

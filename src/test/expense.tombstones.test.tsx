@@ -39,6 +39,7 @@ function txCard(): HTMLElement {
 function addSpend(amount: string) {
   fireEvent.click(screen.getByRole('button', { name: 'Add an expense' }));
   const dialog = screen.getByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Rent (Needs)' })); // no default category (M14)
   fireEvent.change(within(dialog).getByLabelText(/^Amount/), { target: { value: amount } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add transaction' }));
 }

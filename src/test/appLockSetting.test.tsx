@@ -160,7 +160,7 @@ describe('App lock setting', () => {
     expect(isAppLockOn()).toBe(false);
 
     const auth = readFileSync(resolve(__dirname, '../context/AuthContext.tsx'), 'utf8');
-    const from = auth.indexOf('const signOut = async () => {');
+    const from = auth.indexOf('const runSignOut = async');
     const signOut = auth.slice(from, auth.indexOf('const resendVerification', from));
     expect(from).toBeGreaterThan(-1);
     expect(signOut).toContain('clearAppLockOnSignOut()');

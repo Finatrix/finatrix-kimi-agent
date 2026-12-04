@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { computeGoalPlanner, type GoalResult } from '../lib/goals';
+import { computeGoalPlanner, goalMinTarget, type GoalResult } from '../lib/goals';
 import type { MarketPack } from '../lib/markets';
 import './planning.css';
 import { Disclosure } from './Disclosure';
@@ -18,10 +18,17 @@ export default function GoalComparison({ baseline, market, money }: { baseline: 
   const targetN = plainAmount(target);
   const savedN = plainAmount(saved);
   const availableN = plainAmount(available);
-  const valid = Number.isFinite(Number(targetN)) && Number(targetN) >= market.goals.minTarget && Number(targetN) <= 1e12
+  // The larger of the market's minimum and the calculation's own floor: a
+  // US/UK/AU target of 100–999 passed the market check, came back with no
+  // paths, and `alternative.results[i].monthly` crashed the page (M17).
+  const minTarget = goalMinTarget(market.goals.minTarget);
+  const valid = targetN !== '' && Number.isFinite(Number(targetN)) && Number(targetN) >= minTarget && Number(targetN) <= 1e12
     && Number.isFinite(Number(years)) && Number(years) >= 1 && Number(years) <= 40 && Number.isInteger(Number(years))
     && savedN !== '' && Number.isFinite(Number(savedN)) && Number(savedN) >= 0 && Number(savedN) <= 1e12;
-  const alternative = valid ? computeGoalPlanner({ name: baseline.name, targetToday: Number(targetN), years: Number(years), existing: Number(savedN), inflate: baseline.inflate }, market.goals.inflation, market.goals.paths) : null;
+  const computed = valid ? computeGoalPlanner({ name: baseline.name, targetToday: Number(targetN), years: Number(years), existing: Number(savedN), inflate: baseline.inflate }, market.goals.inflation, market.goals.paths) : null;
+  // Rows pair the two scenarios path by path, so a result without the same
+  // paths is never rendered — whatever the reason, it is not a crash.
+  const alternative = computed?.valid && computed.results.length === baseline.results.length ? computed : null;
   const budget = availableN !== '' && Number.isFinite(Number(availableN)) && Number(availableN) >= 0 ? Number(availableN) : null;
   return <section className="fx-planning fx-planning-surface" aria-labelledby="goal-compare-title" data-tour="goals-compare">
     <h2 id="goal-compare-title">Compare the trade-offs</h2>
@@ -35,7 +42,7 @@ export default function GoalComparison({ baseline, market, money }: { baseline: 
       <div className="fx-plan-field"><label htmlFor="gc-saved">Savings allocated to this alternative</label><AmountInput id="gc-saved" sym={sym} placeholder="" value={saved} onChange={setSaved} /></div>
       <div className="fx-plan-field"><label htmlFor="gc-available">Available each month after other commitments (optional)</label><AmountInput id="gc-available" sym={sym} value={available} onChange={setAvailable} placeholder="Your own contribution limit" /></div>
     </div>
-    {!valid && <p role="status">Enter a target of at least {money(market.goals.minTarget)}, a whole-year deadline from 1 to 40, and non-negative savings. Amounts must be no more than 1 trillion.</p>}
+    {!alternative && <p role="status">Enter a target of at least {money(minTarget)}, a whole-year deadline from 1 to 40, and non-negative savings. Amounts must be no more than 1 trillion.</p>}
     {alternative && <>
       <div className="fx-plan-table-wrap" role="region" aria-label="Goal scenario comparison" tabIndex={0}>
         <table className="fx-plan-table"><caption className="sr-only">Monthly contributions for your original goal and alternative, using identical return assumptions.</caption>

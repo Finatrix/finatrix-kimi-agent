@@ -184,7 +184,7 @@ describe('Match Queue page', () => {
   });
 
   it('tracks an application at ready_to_apply without submitting it', async () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
     runSearchPipeline.mockResolvedValue(TWO_JOBS());
     mount();
     build();
@@ -199,7 +199,22 @@ describe('Match Queue page', () => {
     expect(fields.job_title).toBe('Risk Analyst');
     expect(fields.match_score).toBe(88);
     // The employer's own posting is what opens — nothing is submitted for the user.
-    expect(open).toHaveBeenCalledWith('https://example.test/a', '_blank', 'noopener,noreferrer');
+    expect(open).toHaveBeenCalledWith('https://example.test/a', '_blank');
+    open.mockRestore();
+  });
+
+  it('does not mark a job applied when the posting could not be opened', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null); // popup blocked
+    runSearchPipeline.mockResolvedValue(TWO_JOBS());
+    mount();
+    build();
+    await screen.findByText('Risk Analyst');
+
+    click(/^Apply/);
+
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    expect(createApplication).not.toHaveBeenCalled();
+    expect(screen.getByText('Risk Analyst')).toBeTruthy(); // still on the same card
     open.mockRestore();
   });
 
@@ -228,6 +243,29 @@ describe('Match Queue page', () => {
 
     fireEvent.keyDown(window, { key: 'ArrowLeft' }); // decline
     expect(await screen.findByText('Credit Analyst')).toBeTruthy();
+  });
+
+  it('does not apply on an arrow key while a button has focus', async () => {
+    runSearchPipeline.mockResolvedValue(TWO_JOBS());
+    mount();
+    build();
+    await screen.findByText('Risk Analyst');
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Skip' }), { key: 'ArrowRight' });
+    expect(createApplication).not.toHaveBeenCalled();
+    expect(screen.getByText('Risk Analyst')).toBeTruthy();
+  });
+
+  it('lets the person turn the single-key shortcuts off (WCAG 2.1.4)', async () => {
+    runSearchPipeline.mockResolvedValue(TWO_JOBS());
+    mount();
+    build();
+    await screen.findByText('Risk Analyst');
+
+    fireEvent.click(screen.getByLabelText('Keyboard shortcuts'));
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByText('Risk Analyst')).toBeTruthy();
+    expect(localStorage.getItem('fx_cx_queue_keys')).toBe('0');
   });
 
   it('ignores review keys while the user is typing in the search box', async () => {

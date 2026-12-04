@@ -393,19 +393,63 @@ export function spendMoney(
 }
 
 /**
+ * Everyday costs that carry on whether or not you travel: rent and housing,
+ * bills, insurance, loan EMIs, investments, savings and transfers. Budget keys
+ * first, then the original Expense Tracker and free-form keys that never had a
+ * Budget section.
+ */
+const EVERYDAY_TRIP_KEYS: ReadonlySet<string> = new Set([
+  'rent', 'housing', 'utilities', 'insurance', 'loan_invest', 'stocks', 'transfers',
+  'emergency', 'gold', 'self_invest', 'home_deposit',
+  'bills', 'emi', 'invest_et', 'transfer', 'internal', 'internal_transfer',
+  'savings', 'saving', 'investment', 'investments',
+]);
+
+/**
+ * True for an everyday cost that is left out of a trip unless the user ticks
+ * it in. The key is resolved with `migrateCategory` against the user's own
+ * categories, and anything in their Savings section counts too.
+ */
+export function everydayCategory(
+  category: string,
+  cats: ReadonlyArray<{ k: string; section?: string | null }> = [],
+): boolean {
+  const k = migrateCategory(category, new Set(cats.map((c) => c.k)));
+  if (cats.some((c) => c.k === k && c.section === 'save')) return true;
+  return EVERYDAY_TRIP_KEYS.has(k) || EVERYDAY_TRIP_KEYS.has(EXPENSE_CAT_MIGRATION[k] ?? '');
+}
+
+/**
+ * Whether a spend dated on `trip` counts towards it until the user says
+ * otherwise: yes, unless it stays home (a home category, or recurring) or is
+ * an everyday cost (`everydayCategory`).
+ */
+export function tripTagDefault(
+  trip: Pick<Trip, 'homeCats'> | null,
+  category: string,
+  recurring: boolean | undefined,
+  cats?: ReadonlyArray<{ k: string; section?: string | null }>,
+): boolean {
+  return !!trip && !staysHome(trip, category, recurring) && !everydayCategory(category, cats);
+}
+
+/**
  * How a spend dated on `trip` is entered by default: in the trip currency,
  * unless it stays home (a home category, or recurring) or the trip is at home.
  * Returns the context to price against and the trip to tag, for `spendMoney`.
+ * The tag follows `tripTagDefault`, so an everyday cost paid abroad is still
+ * priced in the trip currency but stays out of the trip's totals.
  */
 export function tripDefaults(
   trip: Trip | null,
   category: string,
   recurring: boolean | undefined,
+  cats?: ReadonlyArray<{ k: string; section?: string | null }>,
 ): { ctx: FxContext | null; paidInTrip: boolean; tripId: string | null } {
   if (!trip) return { ctx: null, paidInTrip: false, tripId: null };
   const home = staysHome(trip, category, recurring);
   const ctx = isHomeTrip(trip) ? null : contextOf(trip);
-  return { ctx, paidInTrip: !!ctx && !home, tripId: home ? null : trip.id };
+  return { ctx, paidInTrip: !!ctx && !home, tripId: tripTagDefault(trip, category, recurring, cats) ? trip.id : null };
 }
 
 /* ── Trip expenses ─────────────────────────────────────────────────────── */

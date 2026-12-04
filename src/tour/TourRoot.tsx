@@ -5,10 +5,11 @@ import { haptic as fireHaptic, type Haptic } from '../lib/haptics';
 import { isNativeApp } from '../native/platform';
 import { useOptionalCurrency } from '../tools/CurrencyContext';
 import { hasAnyData } from '../tools/lib/settings';
+import { budgetLinked } from '../tools/lib/budgetLink';
 import { money } from '../walkthrough/examples';
 import { usePageVisible, useReducedMotion } from '../walkthrough/motion';
 import { CHAPTERS, chapterById, chapterForPath } from './chapters';
-import { findShown, hookContext, planSteps, waitForShown } from './dom';
+import { chapterCopy, findShown, hookContext, planSteps, waitForShown } from './dom';
 import { FinaleArt } from './FinaleArt';
 import IntroScene from './IntroScene';
 import { TOUR_OPEN_ATTR, type TourRequest } from './launch';
@@ -120,6 +121,7 @@ export default function TourRoot({ request, onClose, chapters = CHAPTERS }: Prop
       signedIn: !!user,
       hasData: data,
       wide: typeof window !== 'undefined' && window.innerWidth >= 768,
+      trackOnly: !budgetLinked(),
     };
     // Re-read per chapter: a chapter later in the tour may follow one where
     // the person saved something.
@@ -248,7 +250,7 @@ export default function TourRoot({ request, onClose, chapters = CHAPTERS }: Prop
     position: position(chapter.id),
     count: chapters.length,
     headline: chapter.intro.headline,
-    body: chapter.intro.body,
+    body: chapterCopy(chapter, !!env.trackOnly).introBody,
     meta: `${chapter.title} · about ${chapter.minutes} min · ${chapter.steps.length} steps`,
     Art: chapter.intro.Art,
     orb: chapter.intro.orb,
@@ -320,6 +322,8 @@ interface StepRunnerProps {
 const FIRST_WAIT_MS = 4000;
 /** How long any later step waits for its target before it is skipped. */
 const STEP_WAIT_MS = 1200;
+/** Anchors on the app shell rather than on the page (search, tabs, the AI button). */
+const SHELL_ANCHOR = /data-tour="(shell-|ai-launcher")/;
 
 function StepRunner(p: StepRunnerProps) {
   const { chapter, env } = p;
@@ -387,8 +391,17 @@ function StepRunner(p: StepRunnerProps) {
         navigating.current = true;
         navigate(chapter.route);
       }
-      const probe = chapter.steps.find((s) => s.target && !s.before && !s.route);
-      if (probe?.target) await waitForShown(probe.target, FIRST_WAIT_MS);
+      // Wait for the page to mount: any one of the page's own targets will do.
+      // Waiting on a single target stalled for the full timeout, with nothing
+      // on screen, whenever that one was absent (Expenses' review card shows
+      // only when there is something to review), so the tour looked closed.
+      // The shell's anchors (app bar, tab bar) are there before the page is,
+      // so they say nothing about it.
+      const probe = chapter.steps
+        .filter((s) => s.target && !s.route && !SHELL_ANCHOR.test(s.target))
+        .map((s) => s.target)
+        .join(', ');
+      if (probe) await waitForShown(probe, FIRST_WAIT_MS);
       if (!live) return;
       navigating.current = false;
       plan.current = planSteps(chapter.steps, env, (sel) => !!findShown(sel));

@@ -1,10 +1,10 @@
 /**
  * The Careers AI permission question, asked once, at the moment an AI action
- * first needs it (see ai/consentBroker.ts). A yes is stored with the same
+ * first needs it (see ai/consentBroker.ts), which stores a yes with the same
  * revocable setting the money tools use, and the waiting action carries on.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AI_RECIPIENT, setAiConsent } from '../../lib/ai/consent';
+import { AI_RECIPIENT } from '../../lib/ai/consent';
 import { registerAiConsentAsker } from '../ai/consentBroker';
 import { Sheet } from '../ui/Sheet';
 
@@ -25,7 +25,6 @@ export function AiConsentPrompt() {
   );
 
   const answer = useCallback((granted: boolean) => {
-    if (granted) setAiConsent(true);
     setOpen(false);
     resolver.current?.(granted);
     resolver.current = null;

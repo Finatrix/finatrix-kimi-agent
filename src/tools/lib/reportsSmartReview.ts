@@ -54,20 +54,39 @@ export function readReportReview(month: string) {
     lastDate: items.map((item) => item.date).sort().at(-1) ?? null };
 }
 
-/** Freeze the reviewed payloads before loading export libraries asynchronously. */
-export async function exportReviewedReports(review: ReturnType<typeof readReportReview>, ids: ReportId[], format: ExportFormat) {
-  let count = 0;
+export interface ReportExportResult {
+  /** Reports that reached a file the person kept. */
+  saved: number;
+  /** Ready reports that were tried. `attempted - saved` were cancelled or failed. */
+  attempted: number;
+  /** The first failure, with a message written for people; later reports are still tried. */
+  error: Error | null;
+}
+
+/**
+ * Freeze the reviewed payloads before loading export libraries asynchronously.
+ * Each export waits for the previous one's sheet to close (src/native/files.ts),
+ * and one failure does not stop the reports after it.
+ */
+export async function exportReviewedReports(review: ReturnType<typeof readReportReview>, ids: ReportId[], format: ExportFormat): Promise<ReportExportResult> {
+  const result: ReportExportResult = { saved: 0, attempted: 0, error: null };
   for (const id of [...new Set(ids)]) {
     if (!review.reports.some((report) => report.id === id && report.available)) continue;
+    let run: (() => boolean | Promise<boolean>) | null = null;
     if (id === 'budget' && review.budget) {
-      const saved = await (format === 'csv' ? exportBudgetCsv(review.budget)
-        : format === 'xlsx' ? exportBudgetXlsx(review.budget) : exportBudgetPdf(review.budget));
-      if (saved !== false) count += 1;
+      const budget = review.budget;
+      run = () => (format === 'csv' ? exportBudgetCsv(budget) : format === 'xlsx' ? exportBudgetXlsx(budget) : exportBudgetPdf(budget));
     } else if (id === 'expenses' && review.expense) {
-      const saved = await (format === 'csv' ? exportExpenseCsv(review.expense)
-        : format === 'xlsx' ? exportExpenseXlsx(review.expense) : exportExpensePdf(review.expense));
-      if (saved !== false) count += 1;
+      const expense = review.expense;
+      run = () => (format === 'csv' ? exportExpenseCsv(expense) : format === 'xlsx' ? exportExpenseXlsx(expense) : exportExpensePdf(expense));
+    }
+    if (!run) continue;
+    result.attempted += 1;
+    try {
+      if (await run() !== false) result.saved += 1;
+    } catch (error) {
+      result.error ??= error instanceof Error ? error : new Error(String(error));
     }
   }
-  return count;
+  return result;
 }

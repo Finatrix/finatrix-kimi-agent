@@ -33,6 +33,12 @@ import java.util.UUID;
  *            what makes the conversation hands-free.
  *  - speak   the reply through the phone's TextToSpeech voice for that language.
  *
+ * For the voice screen it also sends "level" events while listening (the
+ * microphone's loudness, 0–1, at most about 30 a second, from the recogniser's
+ * own onRmsChanged: the recogniser holds the microphone, so a second
+ * AudioRecord could not open it) and "word" events while speaking (where each
+ * word starts in the text, Android 8 and later). Neither carries any audio.
+ *
  * Every call resolves with an outcome word and never rejects, so a language a
  * phone lacks becomes "type instead", not an error. The iOS half, with the same
  * JS name and outcome words, is ios/App/App/FxVoicePlugin.swift.
@@ -71,6 +77,7 @@ public class VoicePlugin extends Plugin {
 
     private SpeechRecognizer recognizer;
     private PluginCall listenCall;
+    private long lastLevelAt = 0;
     private String transcript = "";
 
     private TextToSpeech tts;
@@ -122,7 +129,16 @@ public class VoicePlugin extends Plugin {
         recognizer.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle params) {}
             @Override public void onBeginningOfSpeech() {}
-            @Override public void onRmsChanged(float rmsdB) {}
+            @Override
+            public void onRmsChanged(float rmsdB) {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (listenCall == null || now - lastLevelAt < 33) return;
+                lastLevelAt = now;
+                // Recognisers report roughly −2 dB (quiet) to 10 dB (loud).
+                JSObject data = new JSObject();
+                data.put("level", Math.max(0.0, Math.min(1.0, (rmsdB + 2.0) / 12.0)));
+                notifyListeners("level", data);
+            }
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override public void onEndOfSpeech() {}
             @Override public void onEvent(int eventType, Bundle params) {}
@@ -277,6 +293,16 @@ public class VoicePlugin extends Plugin {
 
     private final UtteranceProgressListener progress = new UtteranceProgressListener() {
         @Override public void onStart(String id) {}
+
+        @Override
+        public void onRangeStart(String id, int start, int end, int frame) {
+            main.post(() -> {
+                if (id == null || !id.equals(utteranceId)) return;
+                JSObject data = new JSObject();
+                data.put("start", start);
+                notifyListeners("word", data);
+            });
+        }
 
         @Override
         public void onDone(String id) {

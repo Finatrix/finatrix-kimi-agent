@@ -28,7 +28,9 @@ export type Haptic =
   /** A rejected action: failed validation, a blocked submit. */
   | 'warn'
   /** A light tick for discrete selection (a category chip, a tab). */
-  | 'select';
+  | 'select'
+  /** A light tap as something starts (the microphone opening for voice). */
+  | 'tap';
 
 /**
  * Patterns in milliseconds, `[vibrate, pause, vibrate, …]`.
@@ -41,6 +43,7 @@ const PATTERNS: Record<Haptic, number | number[]> = {
   remove: [14, 40, 14],
   warn: [26, 50, 26],
   select: 8,
+  tap: 10,
 };
 
 /**

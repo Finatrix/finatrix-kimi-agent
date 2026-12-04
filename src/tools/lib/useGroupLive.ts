@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onLocalWrite } from './storage';
 import {
-  applyChange, GROUP_OUTBOX_KEY, loadOutbox, normalizeBudget, normalizeExpense, normalizeMember, normalizeSettlement,
+  applyChange, GROUP_OUTBOX_KEY, loadOutbox, normalizeBudget, normalizeExpense, normalizeMember, normalizeSettlement, outboxGroupId,
   pendingExpenseRow, pendingSettlementRow,
   type GroupBudgetRow, type GroupExpenseRow, type GroupMemberRow, type GroupRow, type GroupSettlementRow,
 } from './groups';
@@ -94,10 +94,11 @@ export function useGroupLive(groupId: string, month: string, meId: string | null
     };
   }, [groupId, load, flush]);
 
-  // This phone's changes still in the queue, shown as if sent.
+  // This phone's changes still in the queue, shown as if sent. A refused one
+  // is not on its way, so it is listed apart (UnsentGroupChanges), not here.
   const view = useMemo(() => {
     void outboxRev;
-    const ops = loadOutbox().filter((op) => (op.op === 'expense.add' || op.op === 'settlement.add' ? op.row.group_id : op.groupId) === groupId);
+    const ops = loadOutbox().filter((op) => !op.refused && outboxGroupId(op) === groupId);
     const settlements = new Map(held.settlements.map((x) => [x.id, x]));
     const pendingIds = new Set<string>();
     const expenses = new Map(held.expenses.map((e) => [e.id, e]));

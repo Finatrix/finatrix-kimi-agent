@@ -4,7 +4,9 @@ import { useInRouterContext } from 'react-router';
 import { useInertOutside } from '../../hooks/useInertOutside';
 import { useAuth } from '../../context/AuthContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useCloseOnBack } from '../../hooks/useCloseOnBack';
 import { useSheetDrag } from '../../hooks/useSheetDrag';
+import { useExitMotion } from '../../hooks/useExitMotion';
 import { useCurrency } from '../CurrencyContext';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
@@ -15,6 +17,7 @@ import { loadCatViewFor } from '../lib/budgetCatsMonth';
 import { allCategories, type BudgetStore } from '../lib/budget';
 import { ask, askForMonthlyReview, type AskResult } from '../ai/assistant';
 import { describeFocus, type AiFocus, type FocusDescription } from '../ai/focus';
+import { budgetLinked } from '../lib/budgetLink';
 import { sendUserReport, track } from '../../lib/analytics';
 import { SUPPORT_MAILTO } from '../../shared/brand';
 import { SUGGESTED_PROMPTS, MAX_QUESTION_CHARS } from '../ai/prompts';
@@ -106,7 +109,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
   const [primerOpen, setPrimerOpen] = useState(false);
   if (primedAt !== openedAt) {
     setPrimedAt(openedAt);
-    const next = focus ? describeFocus(focus) : null;
+    const next = focus ? describeFocus(focus, budgetLinked()) : null;
     setSubject(next);
     setPrimerOpen(next !== null);
   }
@@ -139,6 +142,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
   const headRef = useRef<HTMLElement>(null);
   // Below 768px the panel is a bottom sheet: pull its header down to close.
   useSheetDrag(cardRef, headRef, onClose, '(max-width: 767px)');
+  useExitMotion(cardRef, '.fx-ai-backdrop');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
@@ -151,6 +155,8 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
   }, []);
 
   useBodyScrollLock(true);
+  // Back closes the panel rather than changing the page behind it (M42).
+  useCloseOnBack(onClose);
 
   // Drop every other account's transcript from this device. A storage write, so
   // it belongs in an effect; the load itself happens during render above.
@@ -175,23 +181,31 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
     }, 40);
     return () => {
       clearTimeout(t);
-      lastFocused.current?.focus?.();
+      lastFocused.current?.focus?.({ preventScroll: true }); // the page stays where it was
     };
   }, [returnFocus]);
 
   // The page behind is out of reach for swipe-driven screen readers too.
   useInertOutside(cardRef);
 
+  // Whether the full-screen voice mode is open, and the mic that opened it.
+  const voiceOn = useRef(false);
+  const micRef = useRef<HTMLButtonElement>(null);
+
   // Escape closes; Tab is trapped inside the dialog.
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         ev.preventDefault();
+        // The full-screen voice mode takes Escape itself: it ends the conversation, not the chat.
+        if (voiceOn.current) return;
         if (confirmClear) { setConfirmClear(false); return; }
         onClose();
         return;
       }
       if (ev.key !== 'Tab') return;
+      // The voice screen keeps Tab to its own controls.
+      if (voiceOn.current) return;
       const nodes = cardRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
       if (!nodes || nodes.length === 0) return;
       const list = Array.from(nodes).filter((n) => n.offsetParent !== null || n === document.activeElement);
@@ -301,7 +315,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
     // Explicit permission before the first question leaves for a third-party
     // AI (App Review 5.1.2(i)). Setup help is answered on the device and a
     // guest's question never leaves it, so neither needs asking.
-    if (uid && !hasAiConsent() && !(kind === 'chat' && setupHelp(text))) {
+    if (uid && !hasAiConsent(uid) && !(kind === 'chat' && setupHelp(text))) {
       setConsentFor({ text, kind });
       return null;
     }
@@ -422,6 +436,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
       failed: reply.failed === true,
     };
   });
+  useLayoutEffect(() => { voiceOn.current = voice.active; });
   // Voice is offered to signed-in users only: a guest gets setup help, which
   // is quicker to tap than to say, and the consent below is about AI answers.
   const canTalk = voice.canListen && !!uid && configured;
@@ -432,7 +447,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
       return;
     }
     // The existing AI consent covers voice, and is asked before the mic opens.
-    if (!hasAiConsent()) {
+    if (!hasAiConsent(uid)) {
       setConsentFor({ text: '', kind: 'voice' });
       return;
     }
@@ -457,7 +472,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
 
   const allowAi = () => {
     const held = consentFor;
-    setAiConsent(true);
+    setAiConsent(uid, true);
     setConsentFor(null);
     if (held?.kind === 'voice') voice.start();
     else if (held) void send(held.text, held.kind);
@@ -627,7 +642,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
           </div>
         )}
 
-        {canTalk && <VoiceBar voice={voice} id={id} />}
+        {canTalk && <VoiceBar voice={voice} id={id} returnFocus={micRef} />}
 
         <form
           className="fx-ai-composer"
@@ -653,6 +668,7 @@ function AccountAiPanel({ id, onClose, returnFocus = null, focus = null, openedA
           />
           {canTalk && (
             <button
+              ref={micRef}
               type="button"
               className={`fx-ai-mic${voice.active ? ' is-on' : ''}`}
               onClick={startVoice}
@@ -910,11 +926,11 @@ function GroundingNote({ report }: { report: GroundingReport }) {
       {report.checked > 0 && (report.unmatched.length === 0
         ? <>
             <Icon name="check" size={12} aria-hidden="true" />
-            {' '}{report.checked === 1 ? 'The amount here traces' : `All ${report.checked} amounts trace`} to your records
+            {' '}{report.checked === 1 ? 'The figure here traces' : `All ${report.checked} figures trace`} to your records
             {report.workedOut > 0 ? `, ${report.workedOut} worked out from them with the working shown.` : '.'}
           </>
         : <>
-            {traced} of {report.checked} amounts trace to your records. Not in them: {list}.
+            {traced} of {report.checked} figures trace to your records. Not in them: {list}.
             {' '}Treat {report.unmatched.length === 1 ? 'it' : 'those'} as a suggestion or estimate, not your data.
           </>)}
       {report.chartWithheld && <> A chart was left out because its values could not be verified against their cited records.</>}
@@ -1168,7 +1184,7 @@ const PANEL_STYLES = `
 
 .fx-ai-composer{display:flex;align-items:flex-end;gap:8px;padding:10px 12px;border-top:1px solid var(--hair2);flex-shrink:0;}
 .fx-ai-composer textarea{flex:1;min-height:42px;max-height:140px;resize:none;padding:11px 13px;border-radius:12px;
-  background:var(--fill-04);border:1px solid var(--fill-13);color:var(--ink);font-size:15px;font-family:inherit;
+  background:var(--fill-04);border:1px solid var(--fill-13);color:var(--ink);font-size:max(15px, var(--field-min-fs));font-family:inherit;
   line-height:1.45;outline:none;transition:border-color .2s,background .2s;}
 .fx-ai-composer textarea:focus{border-color:var(--gold);background:var(--fill-06);}
 .fx-ai-composer textarea:disabled{opacity:.6;cursor:not-allowed;}
@@ -1185,14 +1201,9 @@ const PANEL_STYLES = `
 .fx-ai-voice{margin:0 12px;padding:10px 12px 8px;border-top:1px solid var(--hair2);flex-shrink:0;}
 .fx-ai-voice-row{display:flex;align-items:center;justify-content:space-between;gap:10px;}
 .fx-ai-voice-status{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;font-weight:600;color:var(--ink2);min-width:0;}
-.fx-ai-voice-dot{width:8px;height:8px;border-radius:50%;background:var(--ink3);flex-shrink:0;}
-.fx-ai-voice-dot.is-listening{background:var(--red);animation:fxAiBlink 1.4s infinite ease-in-out both;}
-.fx-ai-voice-dot.is-thinking,.fx-ai-voice-dot.is-speaking{background:var(--gold);}
-@media (prefers-reduced-motion: reduce){.fx-ai-voice-dot.is-listening{animation:none;}}
 .fx-ai-voice-lang{flex-shrink:0;max-width:52%;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--fill-13);
   background:var(--fill-04);color:var(--ink);font-family:inherit;font-size:max(12.5px, var(--field-min-fs));}
 .fx-ai-voice-lang:focus-visible{outline:2px solid var(--gold);outline-offset:1px;}
-.fx-ai-voice-heard{margin:6px 0 0;font-size:13px;line-height:1.45;color:var(--ink);overflow-wrap:anywhere;}
 .fx-ai-voice-note{margin:6px 0 0;font-size:11px;line-height:1.45;color:var(--ink3);}
 .fx-ai-voice-dismiss{margin-top:4px;min-height:44px;padding-left:0;}
 .fx-ai-report{align-self:flex-start;min-height:24px;padding:2px 4px;border:none;background:none;

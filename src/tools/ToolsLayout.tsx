@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState, type ReactElement } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { TOOLS } from '../lib/tools';
@@ -16,6 +16,7 @@ import {
 } from './cloudSync';
 import { CurrencyProvider, useCurrency } from './CurrencyContext';
 import { MarketProvider, useMarket } from './MarketContext';
+import { clearAccountFromDevice, hasUnsyncedChanges, signOutInProgress } from './signOutFlow';
 import { ToastProvider } from './ui/Toast';
 import { SyncFailureNotice } from './ui/SyncFailureNotice';
 import { IconSprite } from './ui/Icon';
@@ -42,7 +43,10 @@ import WalkthroughGate from '../walkthrough/WalkthroughGate';
 import TourGate from '../tour/TourGate';
 import { TourPageButton } from '../tour/TourPageButton';
 import { INVITE_SLOT_ID } from '../components/InlineInvite';
+import { PageErrorBoundary } from '../components/ErrorBoundary';
+import { MobileTabBar } from './ui/TabBar';
 import './tools.css';
+import RouteLoadingBar from './ui/RouteLoadingBar';
 
 // Lazy on purpose: the palette carries the whole command registry (including
 // the Learn index it searches), and it is worth nothing until it is opened.
@@ -88,7 +92,7 @@ function CurrencySelect({ className, tour }: { className?: string; tour?: string
       data-tour={tour}
       style={{
         flex: '0 0 auto',
-        fontSize: 12,
+        fontSize: 'max(12px, var(--field-min-fs))',
         fontWeight: 600,
         color: 'var(--ink)',
         background: 'var(--card)',
@@ -157,67 +161,8 @@ function ToolTabs() {
   );
 }
 
-/* Mobile bottom navigation (<768px) — the one navigation system on a phone.
-   Five destinations, every one a real page: the dashboard, the three money
-   tools people open daily, and All tools, which lists everything else and the
-   display settings. It replaced a hamburger drawer plus a "More" tab that
-   opened the same drawer — two menus for one job, and an overflow tab
-   (Apple HIG, tab-bars.md › Best practices: avoid overflow tabs; a tab bar is
-   for navigation between top-level destinations). */
-const BOTTOM_NAV_TOOLS = ['budget', 'expenses', 'goals'] as const;
-/** Pages that belong to the All tools tab rather than one of the other four. */
-const HUB_PATHS = new Set(['all', 'settings', 'reports', 'calendar', 'moneycalendar', 'subscriptions', 'groups', 'splits', 'locker', 'reference', 'networth', 'investmatch', 'parksmart', 'peercompare', 'lifemap']);
-const BOTTOM_NAV_ICONS: Record<string, ReactElement> = {
-  dashboard: (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3.5 10.5L12 3.5l8.5 7" /><path d="M5.5 9v11h13V9" /><path d="M10 20v-5.5h4V20" />
-    </svg>
-  ),
-  budget: (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M21 12a9 9 0 1 1-9-9v9z" /><path d="M12 3a9 9 0 0 1 9 9h-9z" opacity="0.55" />
-    </svg>
-  ),
-  expenses: (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-1 2z" /><path d="M9 8h6M9 12h6" />
-    </svg>
-  ),
-  goals: (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.6" fill="currentColor" />
-    </svg>
-  ),
-  all: (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="4" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" />
-    </svg>
-  ),
-};
-
-function MobileTabBar({ activeTool }: { activeTool: string }) {
-  const items = [
-    { key: 'dashboard', label: 'Home', href: '/tools/dashboard' },
-    ...BOTTOM_NAV_TOOLS.map((id) => {
-      const t = TOOLS.find((x) => x.id === id)!;
-      return { key: id, label: t.short, href: t.href };
-    }),
-    { key: 'all', label: 'Tools', href: '/tools/all' },
-  ];
-  return (
-    <nav className="fx-mobnav md:hidden" aria-label="Primary" data-tour="shell-nav">
-      {items.map((it) => {
-        const active = it.key === 'all' ? HUB_PATHS.has(activeTool) : activeTool === it.key;
-        return (
-          <Link key={it.key} to={it.href} className={`fx-mobnav-item${active ? ' on' : ''}`} aria-current={active ? 'page' : undefined} data-tour={it.key === 'all' ? 'shell-all' : undefined}>
-            {BOTTOM_NAV_ICONS[it.key]}
-            <span>{it.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
+/* The phone's bottom tab bar lives in ./ui/TabBar: Learn and Profile in the
+   apps show it too (m128). */
 
 /**
  * Placeholder for the window between "auth resolved" and "cloud data seeded".
@@ -241,7 +186,7 @@ function MarketReviewNote() {
 
 function ToolSkeleton() {
   return (
-    <div style={{ minHeight: '50svh', paddingTop: 18 }} role="status" aria-label="Loading your data">
+    <div style={{ minHeight: '100svh', paddingTop: 18 }} role="status" aria-label="Loading your data">
       <div className="dash-grid" style={{ marginBottom: 16 }} aria-hidden="true">
         {[0, 1, 2, 3].map((i) => (
           <div className="card" key={i} style={{ marginBottom: 0, padding: 18 }}>
@@ -267,6 +212,8 @@ export default function ToolsLayout() {
   const [ready, setReady] = useState(false);
   const [seedFailed, setSeedFailed] = useState(false);
   const [seedAttempt, setSeedAttempt] = useState(0);
+  // Signed out some other way (expired, another tab) with changes not yet saved.
+  const [heldUnsynced, setHeldUnsynced] = useState(false);
   // Guards the push scheduler through the one window where a debounced push is
   // destructive: clearSyncedLocal() → loadCloudIntoLocal(). Seeding writes
   // synced keys itself (clear + cloud load notify via fx:write so mounted
@@ -317,6 +264,7 @@ export default function ToolsLayout() {
     (async () => {
       setReady(false);
       setSeedFailed(false);
+      setHeldUnsynced(false);
       readyRef.current = false;
       canPushRef.current = false;
       if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -357,8 +305,17 @@ export default function ToolsLayout() {
           });
         }
       } else if (configured && !curUid && lastUid) {
-        clearSyncedLocal();
-        setLastUid(null);
+        // The session ended without the sign-out flow (it expired, or ended in
+        // another tab). Changes it never saved stay, so signing back in still
+        // saves them; otherwise the account leaves this device as on any sign-out.
+        // A sign-out from this app clears the device itself (AuthContext).
+        if (signOutInProgress()) {
+          /* nothing to hold: the person chose what happens to their changes */
+        } else if (hasUnsyncedChanges(lastUid)) {
+          if (!cancelled) setHeldUnsynced(true);
+        } else {
+          await clearAccountFromDevice();
+        }
         if (!cancelled) setSync('offline');
       } else if (!cancelled) {
         setSync(configured ? 'idle' : 'offline');
@@ -533,6 +490,7 @@ export default function ToolsLayout() {
                 </>
               )}
             </div>
+            <RouteLoadingBar />
           </header>
 
           {/* Tool tab bar */}
@@ -548,7 +506,7 @@ export default function ToolsLayout() {
                 from it: "Tour this page" (the breadcrumb and Back are
                 website chrome; the system BACK replaces them there). */}
             <div className="fx-crumbrow">
-              <Breadcrumb parent={{ label: 'Money tools', to: '/tools' }} current={activeTool === 'dashboard' ? 'Dashboard' : activeTool === 'reports' ? 'Reports' : activeTool === 'calendar' ? 'Calendar' : activeTool === 'moneycalendar' ? 'Money calendar' : activeTool === 'subscriptions' ? 'Subscriptions' : activeTool === 'groups' ? 'Groups' : activeTool === 'splits' ? 'Splits' : activeTool === 'locker' ? 'Bill locker' : activeTool === 'settings' ? 'Settings' : activeTool === 'all' ? 'All tools' : (TOOLS.find((t) => t.id === activeTool)?.name ?? 'Tools')} />
+              <Breadcrumb parent={{ label: 'Money tools', to: '/tools' }} current={activeTool === 'dashboard' ? 'Dashboard' : activeTool === 'reports' ? 'Reports' : activeTool === 'calendar' ? 'Calendar' : activeTool === 'moneycalendar' ? 'Money calendar' : activeTool === 'subscriptions' ? 'Subscriptions' : activeTool === 'groups' ? 'Groups' : activeTool === 'splits' ? 'Splits' : activeTool === 'locker' ? 'Bill locker' : activeTool === 'settings' ? 'Settings' : activeTool === 'all' ? 'All tools' : activeTool === 'reference' ? 'Reference' : (TOOLS.find((t) => t.id === activeTool)?.name ?? 'Tools')} />
               <div className="fx-crumbrow-end">
                 {ready && <TourPageButton />}
                 <span data-web-only className="fx-crumbrow-back"><BackButton /></span>
@@ -557,7 +515,16 @@ export default function ToolsLayout() {
             {/* The tour's first-visit invitation renders here, in the page
                 flow, rather than floating over the content (tour/TourOffer). */}
             <div id={INVITE_SLOT_ID} />
-            {ready ? <Outlet /> : seedFailed ? (
+            {heldUnsynced && !user && (
+              <p role="status" className="card" style={{ marginTop: 12, padding: 14 }}>
+                You were signed out before some changes were saved to your account.{' '}
+                <Link to="/login" className="fx-inline-link">Sign in again</Link> to save them.
+              </p>
+            )}
+            {/* A page still loading keeps the shell and holds its space with the
+                skeleton, rather than suspending the whole app or leaving the
+                footer row to jump down when it arrives (m135). */}
+            {ready ? <PageErrorBoundary><Suspense fallback={<ToolSkeleton />}><Outlet /></Suspense></PageErrorBoundary> : seedFailed ? (
               <section role="alert" className="card" style={{ marginTop: 24, padding: 24 }}>
                 <h1 style={{ fontSize: 20, marginBottom: 8 }}>Your saved data couldn’t be loaded</h1>
                 <p style={{ marginBottom: 16 }}>Check your connection and try again. Your saved account data has not been changed.</p>

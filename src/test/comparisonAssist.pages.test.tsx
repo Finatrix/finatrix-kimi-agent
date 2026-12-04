@@ -113,7 +113,8 @@ describe('ParkSmart smart interactions', () => {
     for (const index of [1, 2]) { change(`Annual net rate for option ${index} (%)`, '3'); change(`Access for option ${index}`, 'false'); }
     fireEvent.click(screen.getByRole('checkbox', { name: /Only compare options/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Compare the options' }));
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('No options match'), 'error');
+    // The reason shows inline under the form (m73), not as a toast.
+    expect(screen.getByRole('alert')).toHaveTextContent('No options match');
     expect(screen.getByRole('button', { name: 'Compare the options' })).toBeInTheDocument();
   });
 });

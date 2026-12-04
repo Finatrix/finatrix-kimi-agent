@@ -464,8 +464,15 @@
    specificity: a component that defines its own :active look keeps it. Under
    reduced motion the shrink becomes a dim, which is not motion. */
 @media (prefers-reduced-motion: no-preference) {
+  /* Down almost at once, back up with an ease, as a native button does: the
+     shrink used to snap both ways in a single frame. A component that sets
+     its own `transition` keeps it. */
+  :where(button, [role='button'], a[href][class*='btn']) {
+    transition: scale 200ms var(--ease-out, ease-out);
+  }
   :where(button, [role='button'], a[href][class*='btn']):where(:not(:disabled, [aria-disabled='true'], [role='menuitem'], [role='menuitemradio'], [role='option'], [role='tab'])):active {
     scale: 0.97;
+    transition-duration: 60ms;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -709,10 +716,16 @@ html.fx-native [data-web-only] { display: none !important; }
 
 /* Press feedback for the navigation controls. A browser gives none on touch;
    a native tab bar does. (`.fx-tools .btn` already has its own pressed state.) */
+html.fx-native .fx-mobnav-item,
+html.fx-native .fx-navpill {
+  transition: color .2s var(--ease-out, ease-out), background .2s var(--ease-out, ease-out), scale .2s var(--ease-out, ease-out);
+}
 html.fx-native .fx-mobnav-item:active,
 html.fx-native .fx-navpill:active {
   scale: 0.97;
-  transition: transform 80ms var(--ease-out, ease-out);
+  /* `scale`, not `transform`: the transition named the wrong property, so the
+     press snapped in and out. */
+  transition-duration: 60ms;
 }
 
 /* The on-screen keyboard. The WebView shrinks to sit above it, which would
@@ -745,7 +758,15 @@ html.fx-native.fx-kb-open .fx-add-dock {
   padding: 6px max(10px, var(--fx-safe-right)) 6px max(10px, var(--fx-safe-left));
   background: var(--surface-2);
   border-top: 1px solid var(--hairline);
+  /* A press never scrolls, zooms, selects or opens a callout. */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: opacity .12s ease-out;
 }
+/* Waits, transparent, while the keyboard is still opening (m115). */
+.fx-kbbar.is-settling { opacity: 0; transition: none; pointer-events: none; }
 .fx-kbbar-keys {
   display: flex;
   flex: 1 1 auto;
@@ -755,31 +776,80 @@ html.fx-native.fx-kb-open .fx-add-dock {
 .fx-kbbar-key {
   flex: 1 1 0;
   min-width: 0;
-  height: 40px;
+  height: 44px;
   border-radius: 10px;
   border: 1px solid var(--hairline);
   background: transparent;
   color: var(--ink);
-  font: 600 18px/1 inherit;
+  /* Longhands: `font: 600 18px/1 inherit` is invalid (inherit cannot sit in
+     the shorthand), so the whole rule was dropped and keys fell back to the
+     browser's small button font (m113). */
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.fx-kbbar-key:active { background: var(--hairline); }
+/* .is-pressed: a cancelled touchstart gets no :active on Android. */
+.fx-kbbar-key:active, .fx-kbbar-key.is-pressed { background: var(--hairline); }
 .fx-kbbar-done {
   flex: 0 0 auto;
   margin-left: auto;
-  height: 40px;
+  height: 44px;
   padding: 0 16px;
   border-radius: 10px;
   border: 0;
   background: transparent;
   color: var(--accent-text);
-  font: 600 15px/1 inherit;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
 }
+.fx-kbbar-done.is-pressed { background: var(--hairline); }
+@media (prefers-reduced-motion: reduce) { .fx-kbbar.fx-scope { transition: none; } }
 /* The focused field must be able to scroll clear of the bar. The floating dock
    and tab bar are NOT hidden here: in the apps `html.fx-kb-open` already does
    that, and in a browser hiding the dock made its add button unfocusable at the
    moment a closing sheet hands focus back to it. */
-html.fx-kbbar-open { scroll-padding-bottom: 72px; }
+html.fx-kbbar-open { scroll-padding-bottom: calc(var(--fx-kbbar-space, 56px) + 16px); }
+/* --fx-kbbar-space is the bar plus, in a browser, the keyboard under it (set
+   by KeyboardBar once the bar is up). Sheets end above it, so the field being
+   typed in and the sheet's Save or "Mark as paid" are never under it. */
+html.fx-kbbar-open .fx-sheet-overlay,
+html.fx-kbbar-open .fx-tx-overlay,
+html.fx-kbbar-open .fx-imp-overlay { bottom: var(--fx-kbbar-space, 0px); }
+html.fx-kbbar-open .fx-sheet-card,
+html.fx-kbbar-open .fx-tx-card,
+html.fx-kbbar-open .fx-imp-card { max-height: min(94dvh, 100%); }
+/* Bottom sheets stop short of the status bar, as a system sheet does. A tall
+   sheet, or any sheet once the keyboard has shrunk the app's web view, grew to
+   the top of the screen and put "Add a transaction" and its Close button under
+   the clock and battery. The gap is the top inset plus a sliver (10px on a
+   browser tab, where the inset is 0). `html` lifts these over each sheet's own
+   phone rules, which set `padding: 0`. */
+@media (max-width: 560px) {
+  html .fx-sheet-overlay,
+  html .fx-tx-overlay { padding-top: calc(var(--fx-safe-top) + 10px); }
+  html .fx-sheet-card,
+  html .fx-tx-card { max-height: min(94dvh, 100%); }
+}
+@media (max-width: 720px) {
+  html .fx-imp-overlay { padding-top: calc(var(--fx-safe-top) + 10px); }
+  html .fx-imp-card { max-height: min(96dvh, 100%); }
+}
+/* Scrolling a sheet past its end stops at the sheet, instead of bouncing the
+   page it covers (the other sheets' scrollers already say so). */
+.fx-tx-card,
+.fx-imp-body { overscroll-behavior: contain; }
+/* The picture of a closed sheet sliding away (hooks/useExitMotion). Its own
+   entrance must not replay, and it never takes a tap. */
+.fx-exit-ghost,
+.fx-exit-ghost * {
+  animation: none !important;
+  transition: none !important;
+  pointer-events: none !important;
+}
 
 /* Large system font (html.fx-text-lg — src/native/bridge.ts syncTextZoom).
    WebView text zoom grows the text but not the viewport, so the app bar's one

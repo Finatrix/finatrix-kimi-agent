@@ -123,6 +123,8 @@ test.describe('Expense Tracker floating add', () => {
     }, { x: (plus.left + plus.right) / 2, y: (plus.top + plus.bottom) / 2 });
     expect(covered, 'the dialog paints over the floating button').toBe(true);
 
+    // A fresh ledger has no default category (M14).
+    await dialog.getByRole('button', { name: 'Rent (Needs)' }).click();
     await dialog.getByLabel(/^Amount/).fill('412.75');
     await dialog.getByRole('button', { name: 'Add transaction' }).click();
     await expect(dialog).toBeHidden();

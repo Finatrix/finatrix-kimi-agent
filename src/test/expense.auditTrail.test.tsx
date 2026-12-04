@@ -44,6 +44,7 @@ function txCard(): HTMLElement {
 function quickAdd(amount: string, note?: string) {
   fireEvent.click(screen.getByRole('button', { name: 'Add an expense' }));
   const dialog = screen.getByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Rent (Needs)' })); // no default category (M14)
   fireEvent.change(within(dialog).getByLabelText(/^Amount \(₹\)$/), { target: { value: amount } });
   if (note) fireEvent.change(within(dialog).getByLabelText(/^Description/), { target: { value: note } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add transaction' }));
@@ -144,12 +145,33 @@ describe('expense change history — every mutation is recorded', () => {
     expect(actions).toEqual(['restore', 'delete', 'add']); // newest first
   });
 
-  it('records a duplicate as its own action, not as a bare add', () => {
+  it('records a duplicate as its own action, not as a bare add, once it is saved', () => {
     renderPage();
     quickAdd('500');
     fireEvent.click(within(txCard()).getByLabelText('Duplicate Rent'));
+    const sheet = screen.getByRole('dialog', { name: 'Duplicate transaction' });
+    // Nothing is written until the copy is confirmed (M15).
+    expect(storedLog()[0].action).toBe('add');
+    expect(JSON.parse(localStorage.getItem('fx_expenses') || '[]')).toHaveLength(1);
 
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add copy' }));
     expect(storedLog()[0].action).toBe('duplicate');
+    const stored = JSON.parse(localStorage.getItem('fx_expenses') || '[]') as { id: string; amount: number }[];
+    expect(stored).toHaveLength(2);
+    expect(stored[0].id).not.toBe(stored[1].id);
+    expect(stored.map((e) => e.amount)).toEqual([500, 500]);
+  });
+
+  it('leaves nothing behind when a duplicate is cancelled (M15)', () => {
+    renderPage();
+    quickAdd('500');
+    const before = localStorage.getItem('fx_expenses');
+    fireEvent.click(within(txCard()).getByLabelText('Duplicate Rent'));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Duplicate transaction' })).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(localStorage.getItem('fx_expenses')).toBe(before);
+    expect(storedLog().map((e: { action: string }) => e.action)).toEqual(['add']);
   });
 
   it('collapses a bulk delete into one row while keeping every transaction', async () => {

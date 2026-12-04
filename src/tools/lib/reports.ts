@@ -9,10 +9,11 @@
  */
 import { store, getJSON } from './storage';
 import { currentMonth, monthLabel } from './month';
-import { computeBudget, allCategories, type BudgetStore } from './budget';
+import { computeBudget, allCategories, type BudgetStore, type CatKey, type SectionedCats } from './budget';
 import { loadIncome, applyIncomeConfig, seedIncomeAmounts } from './budgetCats';
 import { loadCatViewFor } from './budgetCatsMonth';
-import { loadExpenses, computeDashboard, isSpendingCategory, migrateCategory } from './expense';
+import { budgetLinked } from './budgetLink';
+import { loadExpenses, computeDashboard, isSpendingCategory, migrateCategory, type ExpenseItem } from './expense';
 import {
   exportBudgetCsv, exportBudgetXlsx, exportBudgetPdf, type BudgetExport,
   exportExpenseCsv, exportExpenseXlsx, exportExpensePdf, type ExpenseExport,
@@ -47,6 +48,17 @@ function budgetMonthKey(month: string): string | null {
 }
 
 /** Build the Budget export payload from saved state (or null if none). */
+/**
+ * What was logged against each section in `month`, by the Expense Tracker's
+ * own rules (`computeDashboard`: category migration, refunds). This is the
+ * budget export's "Actual" column — never the allocation.
+ */
+export function sectionActuals(month: string, items: ExpenseItem[], cats: SectionedCats): Record<CatKey, number> {
+  const out: Record<CatKey, number> = { needs: 0, wants: 0, save: 0 };
+  for (const s of computeDashboard(month, items, cats, {}, new Date()).sections) out[s.section] = s.spent;
+  return out;
+}
+
 export function buildBudgetExport(month = currentMonth()): BudgetExport | null {
   const bstore = getJSON<BudgetStore>('fx_bb_data', {});
   const key = budgetMonthKey(month);
@@ -62,6 +74,7 @@ export function buildBudgetExport(month = currentMonth()): BudgetExport | null {
     cats,
   );
   const vals = bdata.vals || {};
+  const actual = sectionActuals(key, loadExpenses(), cats);
   const incomeAmounts = seedIncomeAmounts(bdata.inc, bdata.income);
   const incomeRows = applyIncomeConfig(loadIncome()).active
     .map((s) => ({ label: s.l, amount: incomeAmounts[s.k] || 0 }))
@@ -71,9 +84,9 @@ export function buildBudgetExport(month = currentMonth()): BudgetExport | null {
     currency: readCurrency(),
     income: r.income,
     ...(incomeRows.length ? { incomeRows } : {}),
-    needs: { pct: r.nPct, limit: r.nL, actual: r.nT },
-    wants: { pct: r.wPct, limit: r.wL, actual: r.wT },
-    save: { pct: r.sPct, limit: r.sL, actual: r.sT },
+    needs: { pct: r.nPct, limit: r.nL, allocated: r.nT, actual: actual.needs },
+    wants: { pct: r.wPct, limit: r.wL, allocated: r.wT, actual: actual.wants },
+    save: { pct: r.sPct, limit: r.sL, allocated: r.sT, actual: actual.save },
     rows: [
       ...cats.needs.map((c) => ({ group: 'Needs', label: c.l, amount: vals[c.k] || 0 })),
       ...cats.wants.map((c) => ({ group: 'Wants', label: c.l, amount: vals[c.k] || 0 })),
@@ -108,6 +121,9 @@ export function buildExpenseExport(month = currentMonth()): ExpenseExport | null
   const validKeys = new Set(flat.map((c) => c.k));
   const byKey = new Map(flat.map((c) => [c.k, c.l]));
   const label = (k: string) => byKey.get(migrateCategory(k, validKeys)) ?? k;
+  // "Track expenses only" (lib/budgetLink.ts): the same report the Expense
+  // Tracker exports in that mode, with no budget in it.
+  const linked = budgetLinked();
 
   return {
     monthLabel: monthLabel(month),
@@ -115,16 +131,19 @@ export function buildExpenseExport(month = currentMonth()): ExpenseExport | null
     totalSpent: r.monthlySpent,
     dailyAvg: r.dailyAvg,
     txCount: r.txCount,
-    budget: r.monthlyBudget,
+    budget: linked ? r.monthlyBudget : 0,
+    trackOnly: !linked || undefined,
     income: r.income,
     monthlySavings: r.monthlySavings,
     netCashFlow: r.netCashFlow,
-    budgetUsedPct: r.budgetUsedPct,
+    budgetUsedPct: linked ? r.budgetUsedPct : undefined,
     daysInMonth: r.daysInMonth,
     daysRemaining: r.daysRemaining,
-    categoryBudgets: r.categories
-      .filter((c) => c.budget > 0 || c.spent > 0)
-      .map((c) => ({ label: c.l, budget: c.budget, spent: c.spent })),
+    categoryBudgets: linked
+      ? r.categories
+        .filter((c) => c.budget > 0 || c.spent > 0)
+        .map((c) => ({ label: c.l, budget: c.budget, spent: c.spent }))
+      : undefined,
     breakdown: r.categories
       .filter((c) => c.spent > 0)
       .sort((a, b) => b.spent - a.spent)

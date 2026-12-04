@@ -38,6 +38,7 @@ import { applyAnalysisToProfile } from './careerProfile';
 import {
   createResume,
   findVersionBySha,
+  discardEmptyResume,
   insertVersion,
   nextVersionNumber,
   saveNormalizedEntities,
@@ -78,6 +79,7 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineOutcome
   const duplicate = await findVersionBySha(userId, sha256).catch(() => null);
   const reusable = duplicate && duplicate.status === 'complete' ? duplicate : null;
 
+  const createdFamily = !input.resumeId;
   const resumeId = input.resumeId ?? (
     await createResume(userId, {
       name: input.resumeName || sanitizeFileName(file.name).replace(/\.[a-z0-9]+$/i, ''),
@@ -135,6 +137,8 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineOutcome
     });
   } catch (e) {
     trackEvent('upload_failed');
+    // A failed first upload used to leave a blank resume card behind.
+    if (createdFamily) await discardEmptyResume(userId, resumeId).catch(() => undefined);
     throw toCareersError(e);
   }
 

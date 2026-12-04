@@ -48,7 +48,7 @@ export default function Profile() {
         }
       >
         <Notice kind="info">You're browsing as a guest. Tools work, but data stays on this device only.</Notice>
-        <Link to="/tools" className="fx-prose-link text-[14px]">
+        <Link to="/tools/all" className="fx-prose-link text-[14px]">
           ← Back to tools
         </Link>
       </AuthShell>
@@ -70,7 +70,7 @@ export default function Profile() {
       title="Your profile"
       subtitle="Manage your account. Your tool data is securely saved here and synced everywhere you sign in."
       footer={
-        <Link to="/tools" className="fx-prose-link">
+        <Link to="/tools/all" className="fx-prose-link">
           ← Back to tools
         </Link>
       }
@@ -101,7 +101,8 @@ export default function Profile() {
 
       <button
         onClick={() => {
-          void signOut().then(() => navigate('/'));
+          // Stays here if they chose to keep changes that could not be backed up.
+          void signOut().then((done) => { if (done) navigate('/'); });
         }}
         className="mt-4 w-full rounded-full border border-hairline text-ink-3 hover:text-ink hover:border-hairline font-mono text-[12px] uppercase tracking-[0.08em] py-3.5 transition-colors"
       >

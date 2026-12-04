@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Icon } from './Icon';
 import { AmountInput } from './AmountInput';
 import { plainAmount } from '../lib/formula';
@@ -11,6 +11,8 @@ import { SECTION_LABEL } from '../lib/budget';
 import { SECTION_COLOR } from '../lib/sectionColors';
 import { store } from '../lib/storage';
 import { haptic } from '../../lib/haptics';
+import { useOptionalCurrency } from '../CurrencyContext';
+import { cfmtExact } from '../lib/format';
 import {
   filterTransactions, sortTransactions, groupByTimeline, emptyFilters, countActiveFilters,
   SORT_OPTIONS, type TxFilters, type SortKey, type CatLabels,
@@ -63,6 +65,8 @@ interface Props {
    * by the list (where it belongs) instead of mirroring it into the page.
    */
   apiRef?: RefObject<TransactionListHandle | null>;
+  /** "Track expenses only" (lib/budgetLink.ts): the empty state does not promise budget figures. */
+  trackOnly?: boolean;
 }
 
 export interface TransactionListHandle {
@@ -73,7 +77,7 @@ export interface TransactionListHandle {
 export default function TransactionList({
   items, hasAnyEver, cats, cfmt, sym, monthLabelText, now,
   onAdd, onEdit, onDuplicate, onDelete,
-  onBulkDelete, onBulkDuplicate, onBulkCategory, onBulkAddTags, onExport, apiRef,
+  onBulkDelete, onBulkDuplicate, onBulkCategory, onBulkAddTags, onExport, apiRef, trackOnly = false,
 }: Props) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<TxFilters>(emptyFilters());
@@ -84,25 +88,49 @@ export default function TransactionList({
   const [bulkPanel, setBulkPanel] = useState<'none' | 'category' | 'tags' | 'confirmDelete'>('none');
   /** Rows mid-exit. They stay mounted for the animation, then the parent removes them. */
   const [removing, setRemoving] = useState<Set<string>>(new Set());
-  const removeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  /** Deletes waiting for their exit animation, by timer. */
+  const pendingDeletes = useRef(new Map<ReturnType<typeof setTimeout>, { ids: string[]; bulk: boolean }>());
   const rootRef = useRef<HTMLDivElement>(null);
+  /*
+   * The delete handlers as of the latest render. A delete lands REMOVE_MS
+   * after the tap, and the handler captured at tap time closes over the ledger
+   * as it was then: a second delete inside that window wrote the first row
+   * back (m48).
+   */
+  const deleters = useRef({ onDelete, onBulkDelete });
+  useLayoutEffect(() => { deleters.current = { onDelete, onBulkDelete }; });
 
-  useEffect(() => () => removeTimers.current.forEach(clearTimeout), []);
+  const runDelete = useCallback((ids: string[], bulk: boolean) => {
+    if (bulk || ids.length > 1) deleters.current.onBulkDelete(ids);
+    else deleters.current.onDelete(ids[0]);
+  }, []);
+
+  // Leaving the page mid-animation still deletes (m48): pending deletes land
+  // at once, together, instead of being dropped with their timers.
+  useEffect(() => () => {
+    const pending = [...pendingDeletes.current.entries()];
+    pendingDeletes.current.clear();
+    pending.forEach(([timer]) => clearTimeout(timer));
+    const ids = pending.flatMap(([, p]) => p.ids);
+    if (ids.length) runDelete(ids, pending.length > 1 || pending.some(([, p]) => p.bulk));
+  }, [runDelete]);
 
   /**
    * Delete with an exit animation: the row shrinks away, then the parent state
    * changes. Reduced motion (and any environment without matchMedia) deletes
    * immediately — the animation is decoration, never a gate on the action.
    */
-  const animateOut = useCallback((ids: string[], commit: () => void) => {
+  const animateOut = useCallback((ids: string[], bulk: boolean) => {
     if (ids.length === 0) return;
-    if (prefersReducedMotion()) { commit(); return; }
+    if (prefersReducedMotion()) { runDelete(ids, bulk); return; }
     setRemoving((prev) => { const n = new Set(prev); ids.forEach((id) => n.add(id)); return n; });
-    removeTimers.current.push(setTimeout(() => {
+    const timer = setTimeout(() => {
+      pendingDeletes.current.delete(timer);
       setRemoving((prev) => { const n = new Set(prev); ids.forEach((id) => n.delete(id)); return n; });
-      commit();
-    }, REMOVE_MS));
-  }, []);
+      runDelete(ids, bulk);
+    }, REMOVE_MS);
+    pendingDeletes.current.set(timer, { ids, bulk });
+  }, [runDelete]);
 
   /* Follow a budget warning: filter to that category and bring the list into view. */
   const focusCategory = useCallback((key: string) => {
@@ -161,7 +189,7 @@ export default function TransactionList({
 
   const deleteSelected = () => {
     const ids = selectedItems.map((e) => e.id);
-    animateOut(ids, () => onBulkDelete(ids));
+    animateOut(ids, true);
     exitSelect();
   };
 
@@ -356,7 +384,7 @@ export default function TransactionList({
 
       {/* List / empty states */}
       {items.length === 0 ? (
-        <EmptyState hasAnyEver={hasAnyEver} monthLabelText={monthLabelText} canAdd={cats.length > 0} onAdd={onAdd} />
+        <EmptyState hasAnyEver={hasAnyEver} monthLabelText={monthLabelText} canAdd={cats.length > 0} onAdd={onAdd} trackOnly={trackOnly} />
       ) : visible.length === 0 ? (
         <NoMatches onClear={clearFilters} />
       ) : (
@@ -370,7 +398,7 @@ export default function TransactionList({
                   selectMode={selectMode} selected={selected.has(e.id)} removing={removing.has(e.id)}
                   onToggle={() => toggle(e.id)} onLongPress={() => startSelect(e.id)}
                   onEdit={() => onEdit(e)} onDuplicate={() => onDuplicate(e)}
-                  onDelete={() => animateOut([e.id], () => onDelete(e.id))}
+                  onDelete={() => animateOut([e.id], false)}
                 />
               ))}
             </div>
@@ -445,6 +473,10 @@ function TxRow({
   const primary = e.merchant || e.note || cat?.l || 'Uncategorised';
   const initial = (e.merchant || cat?.l || '?').trim().charAt(0).toUpperCase();
   const foreign = e.fxCurrency && typeof e.fxAmount === 'number' ? fmtForeign(e.fxAmount, e.fxCurrency) : null;
+  // The row is where an entry is checked against its receipt, so it keeps the
+  // paise the person typed (m55); totals elsewhere stay whole.
+  const code = useOptionalCurrency()?.code;
+  const amount = code ? cfmtExact(e.amount, code) : cfmt(e.amount);
 
   // Null outside the tools shell, and disabled until the cloud seed lands — in
   // either case the row simply has one fewer action rather than a dead button.
@@ -536,7 +568,7 @@ function TxRow({
           type="button"
           className="tx-main"
           onClick={() => (selectMode ? onToggle() : onEdit())}
-          aria-label={`${selectMode ? 'Toggle selection for' : 'Edit'} ${primary}, ${cfmt(e.amount)}${foreign ? ` (${foreign})` : ''} on ${e.date}`}
+          aria-label={`${selectMode ? 'Toggle selection for' : 'Edit'} ${primary}, ${amount}${foreign ? ` (${foreign})` : ''} on ${e.date}`}
         >
           <span className="tx-avatar" style={{ background: `color-mix(in srgb, ${color} 18%, transparent)`, color }}>
             {e.merchant ? initial : <Icon name={cat?.ic ?? 'other'} size={16} style={{ color }} />}
@@ -561,11 +593,11 @@ function TxRow({
               what it cost at home ("AED 120 · ₹2,981"). */}
           {foreign ? (
             <span className="tx-amt tx-amt-fx">
-              <span>{cfmt(e.amount)}</span>
+              <span>{amount}</span>
               <span className="tx-fx">{foreign}</span>
             </span>
           ) : (
-            <span className="tx-amt">{cfmt(e.amount)}</span>
+            <span className="tx-amt">{amount}</span>
           )}
         </button>
         {!selectMode && (
@@ -666,14 +698,16 @@ function ExportInline({ onExport, disabled }: { onExport: (k: ExportKind) => voi
 }
 
 /* ─────────────────────── Empty states ─────────────────────── */
-function EmptyState({ hasAnyEver, monthLabelText, canAdd, onAdd }: { hasAnyEver: boolean; monthLabelText: string; canAdd: boolean; onAdd: () => void }) {
+function EmptyState({ hasAnyEver, monthLabelText, canAdd, onAdd, trackOnly }: { hasAnyEver: boolean; monthLabelText: string; canAdd: boolean; onAdd: () => void; trackOnly: boolean }) {
   return (
     <div className="tx-empty">
       <ReceiptArt />
       <div className="tx-empty-title">{hasAnyEver ? `Nothing logged in ${monthLabelText}` : 'Start tracking your spending'}</div>
       <p className="tx-empty-copy">
         {hasAnyEver
-          ? 'No transactions this month yet. Add one to see your budget health and insights update for this period.'
+          ? trackOnly
+            ? 'No transactions this month yet. Add one to see your totals and insights update for this period.'
+            : 'No transactions this month yet. Add one to see your budget health and insights update for this period.'
           : 'Add your first transaction to unlock spending insights, category breakdowns and your Financial Health Score.'}
       </p>
       {canAdd
@@ -739,7 +773,7 @@ const TX_STYLES = `
 .fx-tools .tx-bulk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--gold-bg,rgba(212,175,55,.1));
   border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);border-radius:12px;padding:9px 12px;margin-bottom:10px;
   position:sticky;top:8px;z-index:var(--z-sticky);backdrop-filter:blur(8px);}
-.fx-tools .tx-bulkbtn{padding:7px 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);
+.fx-tools .tx-bulkbtn{min-height:44px;padding:7px 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);
   font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer;
   transition:background-color var(--ctl-trans),border-color var(--ctl-trans),color var(--ctl-trans),opacity var(--ctl-trans);}
 @media (hover: hover) and (pointer: fine){
@@ -773,7 +807,7 @@ const TX_STYLES = `
 .fx-tools .tx-swipehint.edit{justify-content:flex-start;background:var(--blue);}
 .fx-tools .tx-swipehint.del::after{content:"Delete";}
 .fx-tools .tx-swipehint.edit::after{content:"Edit";}
-.fx-tools .tx-row{display:flex;align-items:center;gap:8px;padding:10px 2px;background:var(--card-solid,var(--card));position:relative;touch-action:pan-y;}
+.fx-tools .tx-row{display:flex;align-items:center;gap:8px;padding:10px 4px;background:var(--card-solid,var(--card));position:relative;touch-action:pan-y;}
 .fx-tools .tx-main{display:flex;align-items:center;gap:11px;flex:1;min-width:0;background:none;border:none;padding:2px 4px;margin:-2px -4px;
   border-radius:10px;cursor:pointer;text-align:left;color:inherit;font:inherit;}
 @media (hover: hover) and (pointer: fine){

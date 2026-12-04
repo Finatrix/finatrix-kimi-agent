@@ -223,7 +223,9 @@ describe('plainAmount', () => {
   });
 
   it('is empty for anything unfinished or unreadable, never a guess', () => {
-    for (const raw of ['', '   ', '.', '-', '500000*', '12+', '(1', 'abc', '5,00,000', '1e5', '1/0']) {
+    // "5,00,000" used to sit here; grouped digits are now read (M4, see
+    // formula.syntax.test.ts), while a decimal comma such as "1,5" still is not.
+    for (const raw of ['', '   ', '.', '-', '500000*', '12+', '(1', 'abc', '1,5', '1e5', '1/0']) {
       expect(plainAmount(raw)).toBe('');
     }
   });

@@ -128,6 +128,17 @@ export async function updateResume(
  * Delete a resume family: rows cascade in the database; storage files are
  * removed only when no surviving version still references the same path.
  */
+/** Remove a resume family that never got a version (a failed first upload). Best effort. */
+export async function discardEmptyResume(userId: string, resumeId: string): Promise<void> {
+  const { count } = await supabase
+    .from('resume_versions')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('resume_id', resumeId);
+  if (count) return; // something was saved after all: keep it so the person can retry
+  await supabase.from('resumes').delete().eq('user_id', userId).eq('id', resumeId);
+}
+
 export async function deleteResume(userId: string, resume: ResumeWithVersions): Promise<void> {
   const paths = [...new Set(resume.versions.map((v) => v.file_path).filter(Boolean))];
   const { error } = await supabase

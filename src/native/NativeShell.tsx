@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import { isNativeApp } from './platform';
+import { isAndroidApp, isNativeApp } from './platform';
 import PushSync from './PushSync';
 
 /**
@@ -38,6 +38,14 @@ export default function NativeShell() {
       if (cancelled) return;
       stopShares = listenForShares((to) => navigateRef.current(to));
     }).catch(() => {});
+    // A receipt photo that outlived Android ending the app reopens the add form.
+    let stopReceipts: (() => void) | undefined;
+    if (isAndroidApp()) {
+      void import('./receiptCamera').then(({ listenForRestoredReceipt }) => {
+        if (cancelled) return;
+        stopReceipts = listenForRestoredReceipt((to) => navigateRef.current(to));
+      }).catch(() => {});
+    }
     // A tapped group notification opens its group (build step 3.9).
     let stopPushTaps: (() => void) | undefined;
     void import('./push').then(({ listenForPushTaps }) => {
@@ -48,6 +56,7 @@ export default function NativeShell() {
       cancelled = true;
       dispose?.();
       stopReminderTaps?.();
+      stopReceipts?.();
       stopShares?.();
       stopPushTaps?.();
     };

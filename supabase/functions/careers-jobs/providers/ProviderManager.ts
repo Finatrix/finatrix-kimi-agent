@@ -47,6 +47,13 @@ export interface SearchResponse {
   page: number;
   /** true when served from cache (no providers were called). */
   cached: boolean;
+  /**
+   * true when a source that should have answered this search did not: it
+   * failed, timed out, or is paused after repeated failures. The list may be
+   * missing jobs, and the client says so. Sources skipped on purpose (wrong
+   * country, no key, the ops kill-switch) do not count.
+   */
+  partial: boolean;
 }
 
 export interface SearchContext {
@@ -124,9 +131,12 @@ export class ProviderManager {
         provider: 'cache', kind: 'search', ok: true, ms: 0,
         jobs: finalJobs.length, at: now(), costMicroUsd: 0,
       }]).catch(() => undefined);
+      // Only complete fan-outs are cached, so a hit is partial only when a
+      // source is paused now.
       return {
         jobs: finalJobs, status, counts, latency, errors,
         providersUp: active.length > 0, ran: active.length, page: input.page, cached: true,
+        partial: disabled.length > 0,
       };
     }
 
@@ -171,12 +181,16 @@ export class ProviderManager {
     //     winner, then 5 · deduplicate (merging metadata), then cache the merged set.
     collected.sort((a, b) => this.priorityOf(b.provider) - this.priorityOf(a.provider));
     const deduped = await deduplicate(collected, { aiSimilar: this.deps.aiSimilar });
-    if (deduped.length) await this.deps.cache.set(key, deduped, TTL.search);
+    // A source failed: the list is missing its jobs. Caching it would serve the
+    // gap to everyone for the whole TTL, reported as complete.
+    const failed = active.some((p) => status[p.id] !== 'ok');
+    if (deduped.length && !failed) await this.deps.cache.set(key, deduped, TTL.search);
 
     const providersUp = active.length > 0 && Object.values(status).some((s) => s === 'ok');
     return {
       jobs: this.finish(deduped, input, ctx),
       status, counts, latency, errors, providersUp, ran: active.length, page: input.page, cached: false,
+      partial: failed || disabled.length > 0,
     };
   }
 

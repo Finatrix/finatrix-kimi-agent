@@ -55,10 +55,10 @@ Do these in order, after this feature is merged to `main` (the merge deploys `gr
    supabase db push --dry-run </dev/null
    ```
 
-   It must name `20261129000100_group_push.sql` and nothing you haven't approved. Then:
+   It must name `20261129000100_group_push.sql` and nothing you haven't approved. Since 4 Dec 2026 the four 2.0.1 migrations (`20261203…`) are already applied, so this older one counts as out of order: the CLI asks for `--include-all` (the dry run says so). Then:
 
    ```bash
-   supabase db push --yes </dev/null
+   supabase db push --include-all --yes </dev/null
    ```
 
 7. **Prove it on production.** Run `supabase/probes/group_push_probe.sql` through the Management API SQL endpoint with `read_only: false`. Every check in `RESULT` must be `"ok": true`. It rolls itself back and sends nothing.

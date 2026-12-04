@@ -51,3 +51,37 @@ export function formatReviewDate(iso: string): string {
   if (!y || !m || !d || m < 1 || m > 12) return iso;
   return `${d} ${MONTH_NAMES[m - 1]} ${y}`;
 }
+
+/** A bare YYYY-MM-DD day in the reader's own date format (e.g. "1 Dec 2026" or "Dec 1, 2026"). */
+export function formatDayLocal(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!y || !m || !d) return ymd;
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// Regions whose weeks start on Sunday (CLDR); used only when Intl has no week data.
+const SUNDAY_REGIONS = new Set(['US', 'CA', 'MX', 'BR', 'IN', 'JP', 'KR', 'CN', 'TW', 'HK', 'PH', 'ZA', 'IL', 'SA']);
+
+/** First day of the week for the reader's locale, as a `Date#getDay` number (0 Sunday, 1 Monday, 6 Saturday). */
+export function weekStartDay(locale?: string): 0 | 1 | 6 {
+  try {
+    const loc = new Intl.Locale(locale ?? (typeof navigator !== 'undefined' ? navigator.language : 'en-GB'));
+    const info = (loc as unknown as { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } });
+    const first = info.getWeekInfo?.().firstDay ?? info.weekInfo?.firstDay;
+    if (first) return (first === 7 ? 0 : first === 6 ? 6 : 1) as 0 | 1 | 6;
+    const region = loc.maximize().region;
+    if (region && SUNDAY_REGIONS.has(region)) return 0;
+    if (region && ['AE', 'EG', 'IR', 'AF'].includes(region)) return 6;
+  } catch { /* fall through to Monday */ }
+  return 1;
+}
+
+/** Weekday labels (Sunday-first input) rotated to start on the locale's first day. */
+export function weekdaysFromStart<T>(sundayFirst: readonly T[], start = weekStartDay()): T[] {
+  return [...sundayFirst.slice(start), ...sundayFirst.slice(0, start)];
+}
+
+/** Empty cells before day 1 of a month whose first day is `firstDow` (Date#getDay). */
+export function leadingBlanks(firstDow: number, start = weekStartDay()): number {
+  return (firstDow - start + 7) % 7;
+}

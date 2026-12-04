@@ -86,14 +86,16 @@ export function focusButtonLabel(focus: AiFocus): string {
  * reader listing them would read thirty identical entries with nothing to tell
  * them apart. Naming the subject is what makes the list navigable.
  */
-export function focusAriaLabel(focus: AiFocus): string {
+export function focusAriaLabel(focus: AiFocus, linked = true): string {
   switch (focus.kind) {
     case 'overview': return 'Ask FinatriX AI for a summary of this month';
     case 'budget': return 'Ask FinatriX AI about your budget';
     case 'category': return `Ask FinatriX AI about ${focus.label}`;
     case 'transaction': return `Ask FinatriX AI about this transaction: ${focus.label}`;
     case 'heatmap': return 'Ask FinatriX AI to explain your daily spending pattern';
-    case 'timeline': return 'Ask FinatriX AI to analyse your budget timeline';
+    case 'timeline': return linked
+      ? 'Ask FinatriX AI to analyse your budget timeline'
+      : 'Ask FinatriX AI to analyse your spending timeline';
     case 'insight': return `Ask FinatriX AI to explain: ${focus.title}`;
     case 'score': return focus.scope === 'plan'
       ? 'Ask FinatriX AI to explain your plan score'
@@ -102,13 +104,19 @@ export function focusAriaLabel(focus: AiFocus): string {
   }
 }
 
-/** The subject line and starting questions for a focus. */
-export function describeFocus(focus: AiFocus): FocusDescription {
+/**
+ * The subject line and starting questions for a focus. `linked` is false in
+ * "Track expenses only" (lib/budgetLink.ts), where the timeline is a spending
+ * timeline and nothing offered to ask is about a budget.
+ */
+export function describeFocus(focus: AiFocus, linked = true): FocusDescription {
   switch (focus.kind) {
     case 'overview':
       return {
         title: 'This month at a glance',
-        subtitle: 'Income, spending, budget and savings for the month you are viewing.',
+        subtitle: linked
+          ? 'Income, spending, budget and savings for the month you are viewing.'
+          : 'Income, spending and savings for the month you are viewing.',
         prompts: [
           'Summarise my month',
           'Give me a detailed summary',
@@ -166,6 +174,18 @@ export function describeFocus(focus: AiFocus): FocusDescription {
       };
 
     case 'timeline':
+      if (!linked) {
+        return {
+          title: 'Spending timeline',
+          subtitle: 'How your spending has added up over time.',
+          prompts: [
+            'Why did spending spike?',
+            'Am I spending faster than usual?',
+            'Where will this month end up?',
+            'Which week cost the most?',
+          ],
+        };
+      }
       return {
         title: 'Budget timeline',
         subtitle: 'How your spending has accumulated against the plan over time.',

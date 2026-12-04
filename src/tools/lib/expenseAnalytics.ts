@@ -85,7 +85,7 @@ export interface PaymentBreakdown {
 
 export interface DailyHeatmapDay {
   date: string;   // YYYY-MM-DD
-  dow: number;    // 0=Mon…6=Sun
+  dow: number;    // row: 0 is the week's first day (Monday unless `weekStart` says otherwise)
   week: number;   // week index within the range
   amount: number;
   txCount: number;
@@ -320,10 +320,11 @@ export function computePaymentBreakdown(items: ExpenseItem[]): PaymentBreakdown[
    Daily heatmap (calendar-style spending intensity for a month)
    ══════════════════════════════════════════════════════════════════════════ */
 
-export function computeDailyHeatmap(items: ExpenseItem[], month: string): DailyHeatmapDay[] {
+/** `weekStart` is the first weekday as a `Date#getDay` number (`weekStartDay()`), so the grid matches the Calendar. */
+export function computeDailyHeatmap(items: ExpenseItem[], month: string, weekStart = 1): DailyHeatmapDay[] {
   const [y, m] = month.split('-').map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
-  const firstDow = (new Date(y, m - 1, 1).getDay() + 6) % 7; // 0=Mon
+  const firstDow = (new Date(y, m - 1, 1).getDay() - weekStart + 7) % 7;
 
   const byDate: Record<string, { amount: number; count: number }> = {};
   items.forEach((e) => {
@@ -753,11 +754,14 @@ export function computeAnalyticsSummary(
     ? { name: topMerchantEntry[0], total: topMerchantEntry[1].total, count: topMerchantEntry[1].count }
     : null;
 
-  // Top category
+  // Top category. It is labelled spending, so it follows `splitOutflow`'s
+  // rule: savings, investments and transfers are money moved, not spent, and
+  // an SIP must never be named as where the money went.
   const validKeys = catKeys(catMeta);
   const byCat: Record<string, number> = {};
   items.forEach((e) => {
     const k = catKeyOf(e.category, validKeys);
+    if (!isSpendingCategory({ k, section: catMeta.get(k)?.section ?? null })) return;
     byCat[k] = (byCat[k] || 0) + e.amount;
   });
   const topCatEntry = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];

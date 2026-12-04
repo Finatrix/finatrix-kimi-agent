@@ -108,7 +108,9 @@ function MarkPaidSheet({ payment, currency, from, to, onSave, onClose }: {
 }) {
   const [amount, setAmount] = useState(payment.amount / 100);
   const [busy, setBusy] = useState(false);
+  const [confirmOver, setConfirmOver] = useState(false);
   const paise = toPaise(amount);
+  const over = paise > payment.amount;
   const valid = paise > 0 && paise < 1e14;
   const who = `${from} paid ${to === 'You' ? 'you' : to}`;
   return (
@@ -117,13 +119,21 @@ function MarkPaidSheet({ payment, currency, from, to, onSave, onClose }: {
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
           <button type="button" id="grp-paid-ok" className="btn btn-sm" disabled={busy || !valid}
-            onClick={async () => { setBusy(true); try { await onSave(paise); } finally { setBusy(false); } }}>
-            {busy ? 'Saving…' : 'Mark as paid'}
+            onClick={async () => {
+              if (over && !confirmOver) { setConfirmOver(true); return; }
+              setBusy(true); try { await onSave(paise); } finally { setBusy(false); }
+            }}>
+            {busy ? 'Saving…' : confirmOver && over ? 'Yes, mark as paid' : 'Mark as paid'}
           </button>
         </div>
       )}>
       <label className="fl" htmlFor="grp-paid-amt">Amount paid</label>
-      <MoneyField id="grp-paid-amt" className="fi" sym={currencySym(currency) || `${currency} `} value={amount} onCommit={setAmount} min0 />
+      <MoneyField id="grp-paid-amt" className="fi" sym={currencySym(currency) || `${currency} `} value={amount} onCommit={(v) => { setAmount(v); setConfirmOver(false); }} min0 />
+      {confirmOver && over && (
+        <p className="note" role="alert" data-testid="grp-overpay" style={{ marginTop: 8, color: 'var(--red)' }}>
+          {`${from} ${from === 'You' ? 'owe' : 'owes'} ${formatPaise(payment.amount, currency)}, but you entered ${formatPaise(paise, currency)}. That is more than is owed, so the balance will flip the other way. Mark ${formatPaise(paise, currency)} as paid anyway?`}
+        </p>
+      )}
       <p className="note" style={{ marginTop: 8 }}>Paid less than the full amount? Change it. The rest stays on the balance.</p>
     </ToolSheet>
   );

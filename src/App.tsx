@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, type ReactElement } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router'
-import ErrorBoundary from './components/ErrorBoundary'
+import ErrorBoundary, { PageErrorBoundary } from './components/ErrorBoundary'
 import LoginReminderModal from './components/LoginReminderModal'
 import RouteFallback from './components/RouteFallback'
 import { useScrollRestoration } from './hooks/useScrollRestoration'
@@ -8,7 +8,9 @@ import { trackPageView } from './lib/analytics'
 import { applySeo } from './lib/seo'
 import { RESET_PASSWORD_PATH } from './shared/routes'
 import NativeShell from './native/NativeShell'
+import AppTabBar from './components/AppTabBar'
 import AppLock from './native/AppLock'
+import LaunchIntro from './native/LaunchIntro'
 import KeyboardBar from './components/KeyboardBar'
 import { canPurchaseInApp, isNativeApp } from './native/platform'
 import { CareersRedirect } from './careers/areas/CareersRedirect'
@@ -137,6 +139,7 @@ export default function App() {
       <ScrollManager />
       <NativeShell />
       <AppLock />
+      <LaunchIntro />
       <KeyboardBar />
       <Suspense fallback={<RouteFallback />}>
         {/* The single `main` landmark for the whole app (WCAG 1.3.1). This was
@@ -146,6 +149,7 @@ export default function App() {
             -1` makes it a valid programmatic focus target without adding it to
             the tab order. */}
         <main id="main" tabIndex={-1}>
+        <PageErrorBoundary>
         <Routes>
           {/* The app opens on the product, not the marketing page that sells
               it — someone who installed FinatriX has already been sold. */}
@@ -243,7 +247,9 @@ export default function App() {
           <Route path="/terms" element={<Terms />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </PageErrorBoundary>
         </main>
+        <AppTabBar />
       </Suspense>
       <LoginReminderModal />
     </ErrorBoundary>

@@ -55,13 +55,17 @@ export type TourNeed =
   /** The user has saved something (any tool). */
   | 'data' | 'noData'
   /** Viewport at least 768px wide / narrower than that. */
-  | 'wide' | 'narrow';
+  | 'wide' | 'narrow'
+  /** Expense Tracker linked to the budget / set to "Track expenses only" (lib/budgetLink.ts). */
+  | 'budgetLinked' | 'trackOnly';
 
 export interface TourEnv {
   native: boolean;
   signedIn: boolean;
   hasData: boolean;
   wide: boolean;
+  /** The Expense Tracker is set to "Track expenses only". Absent means linked. */
+  trackOnly?: boolean;
 }
 
 /** Helpers a step's `before` / `after` hook can use. All are safe to call when nothing matches. */
@@ -134,6 +138,11 @@ export interface TourChapter {
   floating?: boolean;
   /** One short line for the hub card. */
   tagline: string;
+  /**
+   * Wording for "Track expenses only" (lib/budgetLink.ts), for a chapter whose
+   * tagline or intro talks about a budget. Read it through `chapterCopy`.
+   */
+  trackOnly?: { tagline: string; introBody: string };
   /** Honest estimate, whole minutes. */
   minutes: number;
   /** Hub card icon (tools icon sprite). */

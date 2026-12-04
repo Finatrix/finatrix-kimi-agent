@@ -6,11 +6,14 @@ import AuthShell, {
   Field,
   PrimaryButton,
   Notice,
+  FormError,
   OrDivider,
   SocialButton,
 } from '../components/AuthShell';
 import CaptchaCheck, { type CaptchaHandle } from '../components/CaptchaCheck';
 import { authProviders, PROVIDER_LABEL, type OAuthProvider } from '../lib/authProviders';
+
+const ERROR_ID = 'signup-error';
 
 export default function Signup() {
   const { signUp, signInWithProvider, configured } = useAuth();
@@ -20,6 +23,8 @@ export default function Signup() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
+  /** Which field a client-side error is about, so it can be linked to it. */
+  const [errorField, setErrorField] = useState<'password' | 'confirm' | 'agreed' | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -41,10 +46,15 @@ export default function Signup() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (password.length < 8) return setError('Password must be at least 8 characters.');
-    if (password !== confirm) return setError('Passwords do not match.');
+    setErrorField(null);
+    const fail = (message: string, field: typeof errorField = null) => {
+      setErrorField(field);
+      setError(message);
+    };
+    if (password.length < 8) return fail('Password must be at least 8 characters.', 'password');
+    if (password !== confirm) return fail('Passwords do not match.', 'confirm');
     if (!agreed)
-      return setError('Please accept the Terms & Conditions and Privacy Policy to continue.');
+      return fail('Please accept the Terms & Conditions and Privacy Policy to continue.', 'agreed');
     setBusy(true);
     const captchaToken = await captcha.current?.takeToken();
     const { error, needsConfirmation } = await signUp(
@@ -54,7 +64,7 @@ export default function Signup() {
       captchaToken,
     );
     setBusy(false);
-    if (error) return setError(error);
+    if (error) return fail(error);
     // The account now exists. `step` distinguishes the two endings, because they
     // are very different outcomes: an unconfirmed account still has an email to
     // survive, and conflating them hides every sign-up lost to a spam folder.
@@ -71,10 +81,11 @@ export default function Signup() {
 
   async function onProvider(provider: OAuthProvider) {
     setError(null);
-    if (!agreed)
-      return setError(
-        'Please accept the Terms & Conditions and Privacy Policy to continue.'
-      );
+    setErrorField(null);
+    if (!agreed) {
+      setErrorField('agreed');
+      return setError('Please accept the Terms & Conditions and Privacy Policy to continue.');
+    }
     setBusy(true);
     const { error, closed } = await signInWithProvider(provider);
     if (error) {
@@ -131,12 +142,12 @@ export default function Signup() {
           real accounts.
         </Notice>
       )}
-      {error && <Notice kind="error">{error}</Notice>}
 
       <form onSubmit={onSubmit}>
         <Field
           label="Full name"
           type="text"
+          name="name"
           autoComplete="name"
           required
           value={name}
@@ -146,6 +157,11 @@ export default function Signup() {
         <Field
           label="Email"
           type="email"
+          name="email"
+          inputMode="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           autoComplete="email"
           required
           value={email}
@@ -155,7 +171,10 @@ export default function Signup() {
         <Field
           label="Password"
           type="password"
+          name="password"
           autoComplete="new-password"
+          aria-invalid={errorField === 'password' || undefined}
+          aria-describedby={error && errorField === 'password' ? ERROR_ID : undefined}
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -164,7 +183,10 @@ export default function Signup() {
         <Field
           label="Confirm password"
           type="password"
+          name="confirm-password"
           autoComplete="new-password"
+          aria-invalid={errorField === 'confirm' || undefined}
+          aria-describedby={error && errorField === 'confirm' ? ERROR_ID : undefined}
           required
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
@@ -176,6 +198,8 @@ export default function Signup() {
             type="checkbox"
             checked={agreed}
             onChange={(e) => setAgreed(e.target.checked)}
+            aria-invalid={errorField === 'agreed' || undefined}
+          aria-describedby={error && errorField === 'agreed' ? ERROR_ID : undefined}
             className="mt-0.5 h-4 w-4 shrink-0 accent-[#D4AF37] cursor-pointer"
           />
           <span className="text-[13px] text-ink-3 leading-relaxed">
@@ -202,6 +226,8 @@ export default function Signup() {
         </label>
 
         <CaptchaCheck ref={captcha} />
+
+        {error && <FormError id={ERROR_ID}>{error}</FormError>}
 
         <PrimaryButton type="submit" disabled={busy}>
           {busy ? 'Creating account…' : 'Create account'}

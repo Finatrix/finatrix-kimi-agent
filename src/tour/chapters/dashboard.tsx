@@ -91,7 +91,7 @@ function DashboardGood({ fmt, code }: OutputProps) {
         <div className="tour-out-tile"><span>Budgeted income</span><b>{fmt(ex.income)}</b></div>
         <div className="tour-out-tile"><span>Planned saving</span><b>{ex.rate}%</b></div>
         <div className="tour-out-tile"><span>Recorded spending</span><b>{fmt(ex.spending)}</b></div>
-        <div className="tour-out-tile"><span>Income less spending</span><b>{fmt(ex.left)}</b></div>
+        <div className="tour-out-tile"><span>Income less money out</span><b>{fmt(ex.left)}</b></div>
       </div>
       <span className="tour-out-chip">Month reviewed · one change noted</span>
     </div>
@@ -252,11 +252,13 @@ const dashboard: TourChapter = {
       id: 'nav',
       target: '[data-tour="shell-nav"]',
       title: 'Move between tools',
-      body: 'Every tool is one tap away here. On a phone, More opens the full list, Settings and your currency.',
+      body: 'Every tool is one tap away here. On a phone, Tools opens the full list, Settings and your currency.',
     },
     {
       id: 'ai',
-      target: '[data-tour="shell-ai"]',
+      // The launcher itself: the floating button on wide screens, the app-bar
+      // button on a phone. The dock around it is an empty strip on a phone.
+      target: '[data-tour="ai-launcher"]',
       title: 'Ask FinatriX AI',
       body: 'Ask about your own figures in plain words. It is optional, asks before anything is sent, and explains rather than decides for you.',
     },

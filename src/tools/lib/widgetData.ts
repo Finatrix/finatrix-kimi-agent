@@ -31,6 +31,7 @@ import { loadCatViewFor } from './budgetCatsMonth';
 import { HIDE_AMOUNTS_KEY, amountsHidden } from './hideAmounts';
 import { CURRENCIES, cfmt, maskedAmount } from './format';
 import { getJSON, store } from './storage';
+import { BUDGET_LINK_KEY, budgetLinked } from './budgetLink';
 import type { BudgetStore, SectionedCats } from './budget';
 
 /** Bumped only for a change an older widget would misread. */
@@ -94,6 +95,12 @@ export interface WidgetInputs {
   hidden: boolean;
   lockScreenAmounts: boolean;
   now: Date;
+  /**
+   * "Track expenses only" (lib/budgetLink.ts): there is no free-per-day figure
+   * to show, so no amount is written and every reader shows "open the app",
+   * as it does when signed out. Not `noBudget`: that one asks for a budget.
+   */
+  trackOnly?: boolean;
 }
 
 function localMidnight(d: Date, plusDays = 0): Date {
@@ -102,14 +109,14 @@ function localMidnight(d: Date, plusDays = 0): Date {
 
 /** Pure: the payload for these records. Tested in src/test/widgetData.test.ts. */
 export function buildWidgetPayload(input: WidgetInputs): WidgetPayload {
-  const { items, cats, budgetStore, currency, hidden, lockScreenAmounts } = input;
+  const { items, cats, budgetStore, currency, hidden, lockScreenAmounts, trackOnly = false } = input;
   const today = localMidnight(input.now);
   const month = ymLocal(today);
   const budget = readBudgetMonth(budgetStore, month);
 
   const days: WidgetDay[] = [];
   let noBudget = false;
-  for (let i = 0; i < WIDGET_DAYS_AHEAD; i++) {
+  for (let i = 0; i < (trackOnly ? 0 : WIDGET_DAYS_AHEAD); i++) {
     const day = localMidnight(today, i);
     // Stay inside this month: the next month has its own categories and plan,
     // which may not exist yet, and the app has not shown any figure for it.
@@ -136,6 +143,24 @@ export function buildWidgetPayload(input: WidgetInputs): WidgetPayload {
   };
 }
 
+/**
+ * What the widgets hold once nobody is signed in: no amount and no prompt about
+ * a budget, so every reader (iOS, Android, the watch) shows "open the app".
+ * Written by the sign-out flow; nothing of the account stays in shared storage.
+ */
+export function signedOutWidgetPayload(currency: string, now = new Date()): WidgetPayload {
+  return {
+    v: WIDGET_PAYLOAD_VERSION,
+    updatedAt: now.toISOString(),
+    currency,
+    hidden: false,
+    lockScreenAmounts: false,
+    mask: maskedAmount(currency),
+    noBudget: false,
+    days: [],
+  };
+}
+
 export function lockScreenAmountsOn(): boolean {
   return store.get(WIDGET_LOCK_AMOUNTS_KEY, '') === '1';
 }
@@ -155,11 +180,12 @@ export function currentWidgetPayload(now = new Date()): WidgetPayload {
     hidden: amountsHidden(),
     lockScreenAmounts: lockScreenAmountsOn(),
     now,
+    trackOnly: !budgetLinked(),
   });
 }
 
 /** Storage keys whose change can change the payload. */
 export function affectsWidget(key: string): boolean {
   return key === 'fx_expenses' || key === 'fx_currency' || key === HIDE_AMOUNTS_KEY
-    || key === WIDGET_LOCK_AMOUNTS_KEY || key.startsWith('fx_bb_');
+    || key === WIDGET_LOCK_AMOUNTS_KEY || key === BUDGET_LINK_KEY || key.startsWith('fx_bb_');
 }

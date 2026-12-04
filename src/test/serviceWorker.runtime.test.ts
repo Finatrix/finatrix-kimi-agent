@@ -209,3 +209,63 @@ describe('service worker update installation', () => {
     await expect(w.dispatch('install').settled()).rejects.toThrow();
   });
 });
+
+describe('the stored offline shell (m124)', () => {
+  it('is not overwritten by the page last visited, which carries that page\'s own title', async () => {
+    const w = worker();
+    w.fetch.mockResolvedValue(new Response('<title>Budget Builder | FinatriX</title>', { status: 200 }));
+    const event = w.get('/tools/budget', true);
+    expect(await (await event.response()).text()).toContain('Budget Builder');
+    await event.settled();
+    expect(w.cache.put).not.toHaveBeenCalled();
+  });
+
+  it('is stored at install as a plain response, never one that followed a redirect', async () => {
+    const w = worker();
+    // The host answers /index.html with a redirect to /: what fetch hands back
+    // has `redirected` set, and such a response cannot answer a navigation.
+    const followed = new Response('<script src="/assets/entry.js"></script>');
+    Object.defineProperty(followed, 'redirected', { value: true });
+    w.fetch.mockResolvedValue(followed);
+    await w.dispatch('install').settled();
+    const stored = w.cache.put.mock.calls.find(([key]) => key === '/index.html')?.[1] as Response;
+    expect(stored.redirected).toBe(false);
+    expect(await stored.text()).toContain('/assets/entry.js');
+  });
+});
+
+describe('the page\'s update check (m125)', () => {
+  it('goes to the network untouched and is never stored, so it cannot push icons out of the cache', () => {
+    const w = worker();
+    const request = new Request(new URL(`/index.html?build-check=${Date.now()}`, origin), { cache: 'no-store' });
+    const event = w.dispatch('fetch', request);
+    expect(event.response()).toBeUndefined();
+    expect(w.caches.open).not.toHaveBeenCalled();
+  });
+
+  it('while ordinary files (icons, the manifest) are still kept', async () => {
+    const w = worker();
+    const event = w.get('/icons/icon-192.png');
+    await (await event.response()).text();
+    await event.settled();
+    expect(w.cache.put).toHaveBeenCalled();
+  });
+});
+
+describe('the cached app shell', () => {
+  it('is stored with safe headers only: the decoded body must not claim the network encoding or length', async () => {
+    const w = worker();
+    w.fetch.mockResolvedValue(new Response('<script type="module" src="/assets/index-abc.js"></script>', {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'br', 'content-length': '12', 'x-other': '1' },
+    }));
+    const install = w.dispatch('install');
+    await install.settled();
+    const call = w.cache.put.mock.calls.find(([url]) => url === '/index.html');
+    expect(call).toBeDefined();
+    const stored = call![1] as Response;
+    expect(stored.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(stored.headers.get('content-encoding')).toBeNull();
+    expect(stored.headers.get('content-length')).toBeNull();
+    expect(await stored.text()).toContain('/assets/index-abc.js');
+  });
+});

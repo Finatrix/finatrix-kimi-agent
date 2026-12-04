@@ -6,6 +6,7 @@ import { ExportMenu } from '../ui/ExportMenu';
 import { MonthNav } from '../ui/MonthNav';
 import { useToast } from '../ui/Toast';
 import { onLocalWrite } from '../lib/storage';
+import { formatDayLocal } from '../../lib/date';
 import { maskedAmount } from '../lib/format';
 import { AMOUNT_MASK, useAmountsHidden } from '../lib/hideAmounts';
 import { currentMonth, monthLabel } from '../lib/month';
@@ -34,27 +35,26 @@ export default function ReportsPage() {
   const anyAvailable = availableCount > 0;
   const selectedCount = reports.filter((r) => r.available && selected.includes(r.id)).length;
 
-  const doExport = (id: ReportId, format: ExportFormat, title: string) => async () => {
-    try {
-      const ok = await exportReviewedReports(readReportReview(selMonth), [id], format);
-      if (ok) notify(`${title} exported (${format.toUpperCase()})`, 'ok');
-      return ok > 0;
-    } catch {
-      notify(`Couldn't generate ${title.toLowerCase()}. Please try again.`, 'error');
-      return false;
-    }
+  /*
+   * Every outcome says what happened: saved, closed without saving, or failed
+   * (with the reason the phone gave). A sheet that opens and is dismissed is
+   * not an error, but it is still worth a word, because nothing was saved.
+   */
+  const reportExport = (ids: ReportId[], format: ExportFormat, title?: string) => async () => {
+    const kind = format.toUpperCase();
+    const { saved, attempted, error } = await exportReviewedReports(readReportReview(selMonth), ids, format);
+    const reason = error?.message || 'Please try again.';
+    const what = title ?? (attempted === 1 ? 'The report' : 'The reports');
+    if (attempted === 0) notify(`Nothing is ready to export for ${monthLabel(selMonth)}.`, 'info');
+    else if (saved === attempted) notify(title ? `${title} exported (${kind})` : `Exported ${saved} report${saved === 1 ? '' : 's'} (${kind})`, 'ok');
+    else if (error && saved === 0) notify(`${what} could not be exported. ${reason}`, 'error');
+    else if (error) notify(`Exported ${saved} of ${attempted} reports (${kind}). The rest could not be exported. ${reason}`, 'error');
+    else if (saved === 0) notify('Export closed. Nothing was saved.', 'info');
+    else notify(`Exported ${saved} of ${attempted} reports (${kind}). The rest were not saved.`, 'info');
+    return saved > 0;
   };
-
-  const doExportAll = (format: ExportFormat) => async () => {
-    try {
-      const n = await exportReviewedReports(readReportReview(selMonth), selected, format);
-      if (n > 0) notify(`Exported ${n} report${n === 1 ? '' : 's'} (${format.toUpperCase()})`, 'ok');
-      return n > 0;
-    } catch {
-      notify("Couldn't export reports. Please try again.", 'error');
-      return false;
-    }
-  };
+  const doExport = (id: ReportId, format: ExportFormat, title: string) => reportExport([id], format, title);
+  const doExportAll = (format: ExportFormat) => reportExport(selected, format);
 
   return (
     <div className="fx-page">
@@ -88,7 +88,7 @@ export default function ReportsPage() {
         </div>
         {latestComplete && latestComplete !== selMonth && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelMonth(latestComplete)}>Use latest month with both sources: {monthLabel(latestComplete)}</button>}
         <ul className="fx-checklist">
-          {review.transactionCount > 0 && <li className="is-ok">{review.transactionCount} transactions dated {review.firstDate} to {review.lastDate}. This is recorded activity; missing days do not prove there was no spending.</li>}
+          {review.transactionCount > 0 && <li className="is-ok">{review.transactionCount} {review.transactionCount === 1 ? 'transaction' : 'transactions'} dated {formatDayLocal(review.firstDate ?? '')} to {formatDayLocal(review.lastDate ?? '')}. This is recorded activity; missing days do not prove there was no spending.</li>}
           {review.budget && <li className="is-ok">Budget preview: {hidden ? maskedAmount(review.budget.currency) : `${review.budget.currency} ${review.budget.spent.toLocaleString()}`} allocated; {hidden ? AMOUNT_MASK : review.budget.free.toLocaleString()} left from recorded income.</li>}
           {review.checks.length > 0
             ? review.checks.map((check) => <li key={check.message} className="is-warn">{check.message}{' '}<Link to={check.href}>Review source</Link></li>)

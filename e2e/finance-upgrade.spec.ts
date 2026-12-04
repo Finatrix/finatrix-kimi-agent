@@ -94,11 +94,16 @@ test('repeating onboarding preserves the existing month', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Monthly income (after tax)' }).fill('90000');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  // How the Expense Tracker works (F4): the current mode is already chosen.
+  await expect(page.getByRole('radio', { name: /Linked to budget/ })).toBeChecked();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Finish', exact: true }).click();
   await expect(page.getByText(/Your existing monthly budget was kept/)).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('fx_bb_data'))).toBe(before);
   expect(await page.evaluate(() => localStorage.getItem('fx_investmatch'))).toBeNull();
+  // Leaving the mode as it was writes nothing.
+  expect(await page.evaluate(() => localStorage.getItem('fx_budget_link'))).toBeNull();
 });
 
 for (const route of ['/', '/tools/dashboard', '/tools/settings', '/welcome']) {

@@ -103,7 +103,18 @@ describe('voice in FinatriX AI', () => {
     h.heard = [{ kind: 'heard', text: 'What is an index fund?' }];
     fireEvent.click(screen.getByRole('button', { name: 'Allow and start talking' }));
     await waitFor(() => expect(h.spoken).toHaveLength(1));
-    expect(localStorage.getItem('fx_ai_consent')).toBe('1');
+    const { hasAiConsent } = await import('../lib/ai/consent');
+    expect(hasAiConsent('user-1')).toBe(true);
+  });
+
+  it('keeps the microphone shut on another account’s permission', async () => {
+    const { setAiConsent } = await import('../lib/ai/consent');
+    setAiConsent('user-2', true);
+    h.heard = [{ kind: 'heard', text: 'What is an index fund?' }];
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Talk hands-free' }));
+    expect(await screen.findByText('Talk to FinatriX AI?')).toBeInTheDocument();
+    expect(h.questions).toHaveLength(0);
   });
 
   it('runs a hands-free back-and-forth and stops after a pause', async () => {
@@ -129,7 +140,7 @@ describe('voice in FinatriX AI', () => {
     expect(screen.getByRole('button', { name: 'Talk hands-free' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('shows what it hears, the language it listens in, and stops on a tap', async () => {
+  it('opens the voice screen with what it hears and the language it listens in, and stops on a tap', async () => {
     localStorage.setItem('fx_ai_consent', '1');
     let release: ((o: ListenOutcome) => void) | null = null;
     const listen = engine.listen;
@@ -140,19 +151,30 @@ describe('voice in FinatriX AI', () => {
     (engine.cancelListening as ReturnType<typeof vi.fn>).mockImplementation(() => release?.({ kind: 'aborted' }));
     try {
       renderPanel();
+      // The panel focuses its input after a short timer; let that land first, or under load
+      // it fires after the voice screen has focused Stop (jsdom has no `inert` to stop it).
+      await waitFor(() => expect(screen.getByLabelText('Ask FinatriX AI about your money')).toHaveFocus());
       const mic = screen.getByRole('button', { name: 'Talk hands-free' });
       fireEvent.click(mic);
-      expect(await screen.findByText('“खाने पर कितना”')).toBeInTheDocument();
-      expect(screen.getByText(/Listening/)).toBeInTheDocument();
+      const stage = await screen.findByRole('dialog', { name: 'Ask FinatriX' });
+      await waitFor(() => expect(stage.querySelector('.fx-voice-tx')).toHaveTextContent('खाने पर कितना'));
+      expect(stage).toHaveTextContent('Listening');
       expect(mic).toHaveAttribute('aria-pressed', 'true');
+      // The chat behind is out of reach while the voice screen shows.
+      expect(mic.closest('[inert]')).not.toBeNull();
+      expect(screen.getByRole('button', { name: 'Stop talking' })).toHaveFocus();
 
       const picker = screen.getByLabelText('Language you speak') as HTMLSelectElement;
       expect(picker.options).toHaveLength(11);
       fireEvent.change(picker, { target: { value: 'hi-IN' } });
       expect(localStorage.getItem('fx_voice_lang')).toBe('hi-IN');
 
-      fireEvent.click(mic);
+      // Escape ends the conversation, not the chat.
+      fireEvent.keyDown(window, { key: 'Escape' });
       await waitFor(() => expect(mic).toHaveAttribute('aria-pressed', 'false'));
+      expect(screen.queryByRole('dialog', { name: 'Ask FinatriX' })).toBeNull();
+      expect(screen.getByLabelText(/Ask FinatriX AI/i)).toBeInTheDocument();
+      expect(mic).toHaveFocus();
       expect(h.questions).toHaveLength(0);
     } finally {
       engine.listen = listen;

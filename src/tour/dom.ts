@@ -1,4 +1,4 @@
-import type { TourEnv, TourHookContext, TourNeed, TourStep } from './types';
+import type { TourChapter, TourEnv, TourHookContext, TourNeed, TourStep } from './types';
 
 /**
  * DOM helpers for the spotlight engine: finding the real element a step points
@@ -87,6 +87,8 @@ export function meetsNeeds(needs: readonly TourNeed[] | undefined, env: TourEnv)
       case 'noData': return !env.hasData;
       case 'wide': return env.wide;
       case 'narrow': return !env.wide;
+      case 'budgetLinked': return !env.trackOnly;
+      case 'trackOnly': return !!env.trackOnly;
       default: return false;
     }
   });
@@ -170,4 +172,11 @@ export function hookContext(env: TourEnv): TourHookContext {
     },
     waitFor: (selector, ms) => waitForShown(selector, ms),
   };
+}
+
+/** The hub tagline and intro body a chapter shows, by Expense Tracker mode. */
+export function chapterCopy(chapter: TourChapter, trackOnly: boolean): { tagline: string; introBody: string } {
+  return trackOnly && chapter.trackOnly
+    ? chapter.trackOnly
+    : { tagline: chapter.tagline, introBody: chapter.intro.body };
 }

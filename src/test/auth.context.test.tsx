@@ -134,6 +134,8 @@ describe('AuthProvider — rejected requests', () => {
   };
 
   it.each(Object.keys(actions) as Array<keyof typeof actions>)('returns a recoverable error when %s rejects', async (method) => {
+    // A password is set without the current one only on a reset link's return leg.
+    if (method === 'updateUser') window.history.replaceState(null, '', '/reset-password#type=recovery');
     h[method].mockRejectedValue(new Error('Connection lost'));
     const { AuthProvider, useAuth } = await loadProvider();
     const { result: auth } = renderHook(useAuth, { wrapper: AuthProvider });
@@ -142,6 +144,7 @@ describe('AuthProvider — rejected requests', () => {
       expect(result.error).toContain('Check your connection and try again');
       if (method === 'signUp') expect(result).toHaveProperty('needsConfirmation', false);
     });
+    window.history.replaceState(null, '', '/');
   });
 });
 afterEach(cleanup);
@@ -404,5 +407,54 @@ describe('AuthProvider — app sign-in with PKCE', () => {
     await waitFor(() => expect(screen.getByTestId('cb')).toHaveTextContent('ok'));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(h.setSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthProvider — changing the password (m84)', () => {
+  const EMAIL = 'a@test.invalid';
+  async function signedIn(providers: string[] = ['email']) {
+    localStorage.setItem('fx_has_session', '1');
+    h.getSession.mockResolvedValue({ data: { session: { user: { id: 'u1', email: EMAIL, app_metadata: { providers } } } } });
+    const { AuthProvider, useAuth } = await loadProvider();
+    const { result } = renderHook(useAuth, { wrapper: AuthProvider });
+    await waitFor(() => expect(result.current.user?.id).toBe('u1'));
+    return result;
+  }
+
+  it('asks for the current password before changing it', async () => {
+    const auth = await signedIn();
+    let outcome: { error: string | null } | undefined;
+    await act(async () => { outcome = await auth.current.updatePassword('new-password-1'); });
+    expect(outcome?.error).toBe('Enter your current password.');
+    expect(h.signInWithPassword).not.toHaveBeenCalled();
+    expect(h.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('refuses a wrong current password without changing anything', async () => {
+    h.signInWithPassword.mockResolvedValue({ data: { session: null }, error: { code: 'invalid_credentials', message: 'Invalid login credentials', status: 400 } });
+    const auth = await signedIn();
+    let outcome: { error: string | null } | undefined;
+    await act(async () => { outcome = await auth.current.updatePassword('new-password-1', { currentPassword: 'wrong' }); });
+    expect(outcome?.error).toBe('Your current password isn’t right.');
+    expect(h.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('checks the current password by signing in with it, then changes it', async () => {
+    const auth = await signedIn();
+    let outcome: { error: string | null } | undefined;
+    await act(async () => { outcome = await auth.current.updatePassword('new-password-1', { currentPassword: 'old-password' }); });
+    expect(outcome?.error).toBeNull();
+    expect(h.signInWithPassword).toHaveBeenCalledWith({ email: EMAIL, password: 'old-password', options: { captchaToken: undefined } });
+    expect(h.updateUser).toHaveBeenCalledWith({ password: 'new-password-1' });
+    expect(h.signInWithPassword.mock.invocationCallOrder[0]).toBeLessThan(h.updateUser.mock.invocationCallOrder[0]);
+  });
+
+  it('tells a Google or Apple account it has no password to change', async () => {
+    const auth = await signedIn(['google']);
+    let outcome: { error: string | null } | undefined;
+    await act(async () => { outcome = await auth.current.updatePassword('new-password-1', { currentPassword: 'x' }); });
+    expect(outcome?.error).toMatch(/Google or Apple/);
+    expect(h.signInWithPassword).not.toHaveBeenCalled();
+    expect(h.updateUser).not.toHaveBeenCalled();
   });
 });

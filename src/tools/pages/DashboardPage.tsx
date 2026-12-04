@@ -289,13 +289,21 @@ export default function DashboardPage() {
 
         {snap.hasAnyData ? (
           <div className="fx-kpi-grid" role="group" aria-label="Key figures" data-tour="dashboard-kpis">
-            <StatCell label="Budgeted income" value={snap.income != null ? cfmt(snap.income) : '—'} />
-            <StatCell label="Planned savings rate" value={snap.savingsRatePct != null ? `${snap.savingsRatePct}%` : '—'} sub={snap.savingsRatePct != null ? 'Based on your budget allocation' : undefined} />
-            <StatCell label="Recorded spending" value={snap.monthlySpend != null ? cfmt(snap.monthlySpend) : '—'} />
+            <StatCell label={snap.budgetLinked ? 'Budgeted income' : 'Income'} value={snap.income != null ? cfmt(snap.income) : '—'} />
+            {/* Track-only: the month's actual spending in place of the plan's savings rate. */}
+            {snap.budgetLinked
+              ? <StatCell label="Planned savings rate" value={snap.savingsRatePct != null ? `${snap.savingsRatePct}%` : '—'} sub={snap.savingsRatePct != null ? 'Based on your budget allocation' : undefined} />
+              : <StatCell label="Spending" value={snap.monthlySpending != null ? cfmt(snap.monthlySpending) : '—'} sub={snap.monthlySpending != null ? 'Needs and wants, savings left out' : undefined} />}
+            {/* All money out, savings included (M10), and says so. */}
             <StatCell
-              label="Income less spending"
+              label="Money out"
+              value={snap.monthlySpend != null ? cfmt(snap.monthlySpend) : '—'}
+              sub={snap.monthlySetAside ? `${cfmt(snap.monthlySetAside)} of it saved or invested` : undefined}
+            />
+            <StatCell
+              label="Income less money out"
               value={snap.netCashflow != null ? cfmt(snap.netCashflow) : '—'}
-              sub={snap.netCashflow != null ? 'Before savings and transfers' : undefined}
+              sub={snap.netCashflow != null ? 'After savings and transfers' : undefined}
             />
           </div>
         ) : (
@@ -342,12 +350,12 @@ export default function DashboardPage() {
       {snap.hasAnyData && <div className="fx-dash-grid" data-tour="dashboard-cards">
         {/* Cashflow */}
         {snap.income != null ? (
-          <CardShell eyebrow="Income less spending" href="/tools/budget" cta="Budget">
+          <CardShell eyebrow="Income less money out" href="/tools/budget" cta="Budget">
             <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-.02em', color: 'var(--ink)' }}>
               {snap.netCashflow != null ? cfmt(snap.netCashflow) : cfmt(snap.income)}
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 4 }}>
-              {snap.monthlySpend != null ? `${cfmtSh(snap.income)} budgeted income · ${cfmtSh(snap.monthlySpend)} recorded spending` : 'Add expense entries to see this month’s spending'}
+              {snap.monthlySpend != null ? `${cfmtSh(snap.income)} ${snap.budgetLinked ? 'budgeted income' : 'income'} · ${cfmtSh(snap.monthlySpend)} money out` : 'Add expense entries to see this month’s spending'}
             </div>
             {snap.monthlySpend != null && snap.income > 0 && (
               <div style={{ display: 'flex', height: 8, borderRadius: 980, overflow: 'hidden', background: 'var(--hair2)', marginTop: 14 }}>
@@ -355,9 +363,9 @@ export default function DashboardPage() {
               </div>
             )}
           </CardShell>
-        ) : (
+        ) : snap.budgetLinked ? (
           <SetupCard eyebrow="Cashflow" title="Plan your budget" desc="Split income the 50/30/20 way and see exactly what’s left each month." href="/tools/budget" cta="Open Budget" />
-        )}
+        ) : null}
 
         {/* Goal */}
         {snap.goal ? (
@@ -578,6 +586,7 @@ function DashStyles() {
     <style>{`
       .fx-dash-sections { display: flex; gap: 10px 24px; flex-wrap: wrap; margin: 20px 0; }
       .fx-dash-sections a { padding: 6px 0; min-height: 32px; color: var(--accent-text); text-decoration: underline; text-underline-offset: 5px; font-size: 13px; }
+      @media (pointer: coarse) { .fx-dash-sections a { display: inline-flex; align-items: center; min-height: 44px; } }
       .fx-dash-library summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink2); min-height: 24px; }
       .fx-dash-hero { padding: 24px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; align-items: center; }
       .fx-dash-hero-main { display: flex; gap: 22px; align-items: center; min-width: 0; }

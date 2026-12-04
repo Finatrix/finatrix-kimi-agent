@@ -38,8 +38,11 @@ describe('BudgetPage (React) — wiring', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText('Needs %'), { target: { value: '60' } });
     // 60 + 30 + 20 = 110 → warning shown and the Needs card label updates live.
-    expect(screen.getByText('Percentages must add up to 100%')).toBeInTheDocument();
+    expect(screen.getByText(/add up to 110%\. Bring them down to 100%/)).toBeInTheDocument();
     expect(screen.getByText('Needs · 60%')).toBeInTheDocument();
+    // Under 100% keeps the original message.
+    fireEvent.change(screen.getByLabelText('Needs %'), { target: { value: '40' } });
+    expect(screen.getByText('Percentages must add up to 100%')).toBeInTheDocument();
   });
 
   it('adds a custom category that persists', () => {

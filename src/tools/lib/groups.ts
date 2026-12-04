@@ -462,12 +462,20 @@ export interface NewGroupSettlement {
   note: string | null;
 }
 
-export type OutboxOp =
+/**
+ * Why the server refused a queued change for good. A refused change is kept on
+ * this phone and listed under Groups, but never sent again on its own: only
+ * the person can send it again or remove it.
+ */
+export interface OutboxRefusal { at: string; code: string; message: string }
+
+export type OutboxOp = (
   | { op: 'expense.add'; key: string; uid: string; at: string; row: NewGroupExpense }
   | { op: 'expense.update'; key: string; uid: string; at: string; id: string; groupId: string; patch: Partial<Pick<GroupExpenseRow, 'amount' | 'category' | 'note' | 'spent_on' | 'deleted_at' | 'paid_by' | 'split_rule' | 'shares'>> }
   | { op: 'settlement.add'; key: string; uid: string; at: string; row: NewGroupSettlement }
   | { op: 'settlement.update'; key: string; uid: string; at: string; id: string; groupId: string; patch: { deleted_at: string | null } }
-  | { op: 'budget.set'; key: string; uid: string; at: string; groupId: string; rows: Array<{ group_id: string; month: string; category: string; amount: number }> };
+  | { op: 'budget.set'; key: string; uid: string; at: string; groupId: string; rows: Array<{ group_id: string; month: string; category: string; amount: number }> }
+) & { refused?: OutboxRefusal };
 
 export function loadOutbox(): OutboxOp[] {
   try {
@@ -486,6 +494,33 @@ export function saveOutbox(ops: readonly OutboxOp[]): boolean {
   } catch {
     return false;
   }
+}
+
+/** The group a queued change belongs to. */
+export function outboxGroupId(op: OutboxOp): string {
+  return op.op === 'expense.add' || op.op === 'settlement.add' ? op.row.group_id : op.groupId;
+}
+
+/**
+ * What a queued change is about: the expense or payment it adds or edits, or
+ * the budget change itself. Changes to one thing are sent, held, retried and
+ * removed together, so an edit never lands without the add it edits.
+ */
+export function outboxSubject(op: OutboxOp): string {
+  if (op.op === 'expense.add' || op.op === 'settlement.add') return op.row.id;
+  return op.op === 'budget.set' ? op.key : op.id;
+}
+
+/** Send these refused changes again: they go back into the queue as they were. */
+export function unrefuseOutbox(keys: readonly string[]): boolean {
+  const chosen = new Set(keys);
+  return saveOutbox(loadOutbox().map((op) => (chosen.has(op.key) ? { ...op, refused: undefined } : op)));
+}
+
+/** Remove these changes from this phone, at the person's request. */
+export function removeFromOutbox(keys: readonly string[]): boolean {
+  const chosen = new Set(keys);
+  return saveOutbox(loadOutbox().filter((op) => !chosen.has(op.key)));
 }
 
 /** A random id made on the phone, so a resent insert can't make a duplicate. */

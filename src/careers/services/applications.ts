@@ -83,12 +83,18 @@ export async function moveStage(
   if (to === 'applied' && !app.applied_at) patch.applied_at = new Date().toISOString();
   if (to === 'archived') patch.archived = true;
   const updated = await updateApplication(userId, app.id, patch);
-  await appendHistory(userId, app.id, {
-    event: 'stage_change',
-    from_stage: app.stage,
-    to_stage: to,
-    body: note || `Moved to ${STAGE_LABELS[to]}`,
-  });
+  // The card has moved by now. A failed timeline entry must not turn that into
+  // a "Failed" message, or the person retries a move that already happened.
+  try {
+    await appendHistory(userId, app.id, {
+      event: 'stage_change',
+      from_stage: app.stage,
+      to_stage: to,
+      body: note || `Moved to ${STAGE_LABELS[to]}`,
+    });
+  } catch {
+    /* timeline only; the stage change itself succeeded */
+  }
   return updated;
 }
 
@@ -170,7 +176,9 @@ export interface ApplicationStats {
 
 /** Pure aggregation over application rows (dashboard + reports). */
 export function computeApplicationStats(apps: ApplicationRow[]): ApplicationStats {
-  const applied = apps.filter((a) => a.applied_at || !['saved', 'preparing_resume', 'preparing_cover_letter', 'ready_to_apply'].includes(a.stage));
+  // `archived` is a place to put a job away, not an application sent: it counts
+  // only when the application was actually applied (it has an applied_at).
+  const applied = apps.filter((a) => a.applied_at || !['saved', 'preparing_resume', 'preparing_cover_letter', 'ready_to_apply', 'archived'].includes(a.stage));
   const interviews = apps.filter(
     (a) => (INTERVIEW_STAGES as readonly string[]).includes(a.stage) ||
       ['offer_received', 'negotiating', 'offer_accepted', 'offer_declined', 'reference_check'].includes(a.stage) ||

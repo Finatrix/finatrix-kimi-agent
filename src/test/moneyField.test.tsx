@@ -143,14 +143,18 @@ describe('the percentage fields', () => {
     expect(needs).toHaveValue('33.3');
   });
 
-  it('refuses anything that is not a number, silently', () => {
+  it('explains anything that is not a number instead of dropping it', () => {
     renderPage();
     const needs = screen.getByLabelText('Needs %') as HTMLInputElement;
+    fireEvent.focus(needs);
     fireEvent.change(needs, { target: { value: '50' } });
     fireEvent.change(needs, { target: { value: '50a' } });
-    // Rejected on the keystroke rather than accepted and then explained: there
-    // is no valid percentage containing a letter, so there is nothing to say.
-    expect(needs).toHaveValue('50');
+    fireEvent.blur(needs);
+    // M9: the % boxes take sums like every other number box ("100/3", "5x4"),
+    // so a stray letter is kept and explained, never silently swallowed.
+    expect(needs).toHaveValue('50a');
+    expect(needs).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Use only numbers and + − × ÷ ( ).')).toBeInTheDocument();
   });
 
   it('clamps a share of income to 100', () => {

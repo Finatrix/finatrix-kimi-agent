@@ -1,6 +1,7 @@
 import { Icon } from './Icon';
 import { useAskAi } from './AiAssistant';
 import { focusAriaLabel, focusButtonLabel, type AiFocus } from '../ai/focus';
+import { useBudgetLinked } from '../lib/budgetLink';
 
 /**
  * "✨ Ask FinatriX AI" — the button that turns a figure into a question.
@@ -39,9 +40,11 @@ export function AskAiButton({
   focus, label, iconOnly = false, size = 'sm', className,
 }: AskAiButtonProps) {
   const ai = useAskAi();
+  // "Track expenses only" renames the budget timeline, so its button follows.
+  const linked = useBudgetLinked();
   if (!ai?.enabled) return null;
 
-  const name = focusAriaLabel(focus);
+  const name = focusAriaLabel(focus, linked);
   const text = label ?? focusButtonLabel(focus);
 
   return (

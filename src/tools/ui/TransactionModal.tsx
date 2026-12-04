@@ -3,6 +3,7 @@ import { useInertOutside } from '../../hooks/useInertOutside';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useSheetDrag } from '../../hooks/useSheetDrag';
+import { useExitMotion } from '../../hooks/useExitMotion';
 import { Icon, type IconName } from './Icon';
 import { SECTION_LABEL, type CatKey } from '../lib/budget';
 import { SECTION_COLOR } from '../lib/sectionColors';
@@ -26,6 +27,7 @@ import type { GroupChoice } from '../lib/groups';
 import { checkSplit, formatPaise, toPaise, type ShareEntry, type SplitRule } from '../lib/groupSplit';
 import { initialSplit, splitDraftOf, type SplitState } from '../lib/groupSplitForm';
 import { SplitFields } from './groups/SplitFields';
+import { isAndroidApp } from '../../native/platform';
 
 
 export interface FlatCat { k: string; l: string; ic: IconName; section: CatKey }
@@ -52,6 +54,8 @@ interface Props {
   onClose: () => void;
   onDelete?: (id: string) => void;
   onDuplicate?: (item: ExpenseItem) => void;
+  /** `editing` is an unsaved copy (Duplicate): it is added only on save. */
+  copy?: boolean;
   /** This transaction's own change history, newest first. Empty when unknown. */
   history?: AuditEntry[];
   /** Formats an amount in the active currency, for the history's diffs. */
@@ -146,7 +150,7 @@ function entryCurrency(
  */
 export default function TransactionModal({
   editing, cats, sym, defaultCat, recentCats = [], learned, todayKey, scheduleLimit,
-  onSave, onClose, onDelete, onDuplicate, history = [], cfmt, trips = [], homeCode = 'INR',
+  onSave, onClose, onDelete, onDuplicate, copy = false, history = [], cfmt, trips = [], homeCode = 'INR',
   groups = [], initialGroupId, onSaveToGroup,
 }: Props) {
   const isEdit = !!editing;
@@ -213,14 +217,23 @@ export default function TransactionModal({
       return { trip: aheadTrip, ctx: editingCtx ?? ctx, defaults: { ctx, paidInTrip: false, tripId: aheadTrip.id } };
     }
     const trip = editingTrip ?? datedTrip;
-    const defaults = tripDefaults(trip, selectedCategory, draft.recurring);
+    const defaults = tripDefaults(trip, selectedCategory, draft.recurring, cats);
     return { trip, ctx: editingCtx ?? defaults.ctx, defaults };
-  }, [editing, editingTrip, datedTrip, aheadTrip, aheadOn, draft.recurring, selectedCategory]);
+  }, [editing, editingTrip, datedTrip, aheadTrip, aheadOn, draft.recurring, selectedCategory, cats]);
   const { trip, ctx } = travel;
   const [currencyPick, setCurrencyPick] = useState<'trip' | 'home' | null>(
     editing ? (editing.fxAmount != null ? 'trip' : 'home') : null,
   );
   const paidInTrip = entryCurrency(travel, currencyPick).paidInTrip && !toGroup;
+  /*
+   * "Add to ‹trip›": whether a spend dated inside a trip counts towards it.
+   * Everyday costs (rent, bills, savings...) start unticked and the person's
+   * tick wins. An edit keeps the tag the spend already had, so saved data is
+   * never re-tagged. A booked-ahead spend has its own tick above.
+   */
+  const tagTrip = aheadTrip ? null : trip;
+  const [tagPick, setTagPick] = useState<boolean | null>(editing ? !!editing.tripId : null);
+  const tripTagged = !!tagTrip && (tagPick ?? travel.defaults.tripId !== null);
   /*
    * "Charged a different amount?" The bank's home figure from the statement,
    * kept with the foreign amount; the rate saved is the one it implies
@@ -300,12 +313,54 @@ export default function TransactionModal({
     });
   };
 
+  /*
+   * Two ways in: the camera, or a photo already on the phone. On Android the
+   * camera goes through FinatriX's own plugin so a photo survives Android
+   * ending the app meanwhile; the draft is saved before it opens and comes
+   * back with the photo (src/native/receiptCamera.ts).
+   */
+  const libraryInputRef = useRef<HTMLInputElement>(null);
+  const openCamera = async () => {
+    if (!isAndroidApp()) { receiptInputRef.current?.click(); return; }
+    try {
+      const { takeReceiptPhoto } = await import('../../native/receiptCamera');
+      const photo = await takeReceiptPhoto(draft);
+      if (photo) await readReceipt(photo);
+    } catch {
+      setReceipt({ busy: false, message: 'The camera could not open. Choose a saved photo instead.', tone: 'error' });
+    }
+  };
+  useEffect(() => {
+    if (isEdit || !isAndroidApp()) return;
+    let live = true;
+    void import('../../native/receiptCamera').then(({ takeRestoredReceipt }) => {
+      const restored = live ? takeRestoredReceipt() : null;
+      if (!restored) return;
+      const saved = restored.draft && typeof restored.draft === 'object' ? restored.draft as Partial<Record<keyof Draft, unknown>> : {};
+      setDraft((prev) => {
+        const next = { ...prev };
+        for (const key of Object.keys(prev) as (keyof Draft)[]) {
+          const value = saved[key];
+          if (typeof value === typeof prev[key]) (next as Record<keyof Draft, unknown>)[key] = value;
+        }
+        return next;
+      });
+      if (restored.file) void readReceipt(restored.file);
+      else setReceipt({ busy: false, message: 'Your entry is back. No photo was taken.', tone: 'info' });
+    }).catch(() => {});
+    return () => { live = false; };
+    // Once, when the add form opens after a restart.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const cardRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<HTMLDivElement>(null);
   useSheetDrag(cardRef, dragRef, onClose);
+  useExitMotion(cardRef, '.fx-tx-overlay');
   const amountRef = useRef<HTMLInputElement>(null);
   const chargedRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
+  const categoryRef = useRef<HTMLFieldSetElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
@@ -352,7 +407,8 @@ export default function TransactionModal({
     else if (!parsed.ok) e.amount = parsed.error;
     else if (parsed.value === 0) e.amount = 'Enter an amount other than 0.';
     else if (toGroup && parsed.value < 0) e.amount = 'A group expense is more than 0. Refunds stay personal.';
-    if (!cats.some((c) => c.k === d.category)) e.category = 'Choose an active category.';
+    if (!d.category) e.category = 'Choose a category.';
+    else if (!cats.some((c) => c.k === d.category)) e.category = 'Choose an active category.';
     if (!d.date) e.date = 'Pick a date.';
     else if (!validRecordDate(d.date)) e.date = 'Pick a valid calendar date.';
     else if (scheduleLimit && d.date > scheduleLimit) e.date = `Choose a date on or before ${scheduleLimit}.`;
@@ -372,9 +428,13 @@ export default function TransactionModal({
     const tags = draft.tags.split(',').map((t) => t.trim()).filter(Boolean);
     const nowIso = new Date().toISOString();
     const created = editing?.createdAt ?? nowIso;
-    const editCount = editing ? (editing.editCount ?? 0) + 1 : 0;
+    const editCount = editing && !copy ? (editing.editCount ?? 0) + 1 : 0;
+    const entry = entryCurrency(travel, currencyPick);
+    // Out of any trip now, a spend keeps the tag it was saved with (its trip may be deleted).
+    const tripId = tagTrip ? (tripTagged ? tagTrip.id : null)
+      : entry.tripId ?? (aheadTrip ? null : editing?.tripId ?? null);
     const money = spendMoney(formulaSignedAmount(draft.amount), {
-      ctx: travel.ctx, ...entryCurrency(travel, currencyPick), paymentMethod: draft.paymentMethod,
+      ctx: travel.ctx, ...entry, tripId, paymentMethod: draft.paymentMethod,
     });
     return {
       id: editing ? editing.id : genExpenseId(),
@@ -391,7 +451,7 @@ export default function TransactionModal({
       updatedAt: nowIso,
       ...(editCount > 0 ? { editCount } : {}),
     };
-  }, [draft, editing, selectedCategory, travel, currencyPick, chargedValue]);
+  }, [draft, editing, copy, selectedCategory, travel, currencyPick, chargedValue, tagTrip, tripTagged, aheadTrip]);
 
   const submit = useCallback(() => {
     setSubmitted(true);
@@ -403,6 +463,7 @@ export default function TransactionModal({
       if (e.amount) amountRef.current?.focus();
       else if (e.charged) chargedRef.current?.focus();
       else if (e.date) dateRef.current?.focus();
+      else if (e.category) categoryRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed]')?.focus();
       return;
     }
     if (destGroup && onSaveToGroup) {
@@ -607,10 +668,10 @@ export default function TransactionModal({
           <span className="fx-tx-grab" aria-hidden="true" />
           <div>
             <h2 id={titleId} style={{ fontSize: 17, fontWeight: 700, margin: 0, letterSpacing: '-.01em' }}>
-              {isEdit ? 'Edit transaction' : 'Add a transaction'}
+              {copy ? 'Duplicate transaction' : isEdit ? 'Edit transaction' : 'Add a transaction'}
             </h2>
             <p id={descId} className="note" style={{ margin: '4px 0 0' }}>
-              {isEdit ? 'Your dashboard updates the moment you save.' : 'Log a spend — totals update instantly.'}
+              {copy ? 'Nothing is saved until you add the copy.' : isEdit ? 'Your dashboard updates the moment you save.' : 'Log a spend — totals update instantly.'}
             </p>
           </div>
           <button type="button" className="fx-tx-iconbtn" onClick={onClose} aria-label="Close" style={{ width: 'var(--ctl-h-md, 38px)', padding: 0 }}>
@@ -623,12 +684,22 @@ export default function TransactionModal({
             <button
               type="button"
               className="fx-tx-iconbtn fx-tx-scanbtn"
-              onClick={() => receiptInputRef.current?.click()}
+              onClick={() => void openCamera()}
               disabled={receipt.busy}
               aria-describedby={receipt.message ? `${titleId}-scan` : undefined}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
               {receipt.busy ? 'Reading the bill…' : 'Scan a receipt'}
+            </button>
+            <button
+              type="button"
+              className="fx-tx-iconbtn fx-tx-scanbtn"
+              onClick={() => libraryInputRef.current?.click()}
+              disabled={receipt.busy}
+              aria-describedby={receipt.message ? `${titleId}-scan` : undefined}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 16l5-5 4 4 2-2 5 5" /></svg>
+              Choose a photo
             </button>
             <p
               id={`${titleId}-scan`}
@@ -788,6 +859,22 @@ export default function TransactionModal({
                   </span>
                 </label>
               )}
+              {tagTrip && !toGroup && (
+                <label className="fx-checkrow fx-tx-ahead">
+                  <input
+                    type="checkbox"
+                    className="fx-check"
+                    checked={tripTagged}
+                    onChange={(e) => setTagPick(e.target.checked)}
+                  />
+                  <span>
+                    Add to {tripLabel(tagTrip)}
+                    <span className="note">
+                      {tripTagged ? ' · counts in the trip total' : ' · left out of the trip total'}
+                    </span>
+                  </span>
+                </label>
+              )}
             </div>
           </div>
 
@@ -819,12 +906,14 @@ export default function TransactionModal({
               value={draft.note} onChange={(e) => set('note', e.target.value)} />
           </div>
 
-          <fieldset style={{ border: 'none', padding: 0, margin: '0 0 12px' }}>
+          <fieldset ref={categoryRef} style={{ border: 'none', padding: 0, margin: '0 0 12px' }}>
             <legend className="fl" style={{ padding: 0 }}>Category</legend>
             <p className="note" id="tx-category-help" role="status" style={{ marginBottom: 10 }}>
               {manualCategory ? 'Your category choice is kept when the name changes.'
                 : suggestion ? `Auto-selected ${categoryLabel}${suggestion.source === 'history' ? ' from your saved history' : ' from the transaction name'}. You can change it.`
-                : 'Type a merchant or description to suggest a category. Unrecognised names use your default; please review.'}
+                : selectedCategory
+                  ? `Type a merchant or description to suggest a category. Otherwise it is ${categoryLabel}, your most used.`
+                  : 'Type a merchant or description to suggest a category, or choose one below.'}
             </p>
             {manualCategory && <button type="button" className="fx-tx-recent" onClick={() => setManualCategory(false)}>
               Use automatic category
@@ -877,7 +966,9 @@ export default function TransactionModal({
                 )
               )
             )}
-            {err('category') && <div className="fx-tx-err" role="alert">{errors.category}</div>}
+            {/* Checked against the category in effect, so a suggestion that
+                lands after a failed submit clears the message too. */}
+            {err('category') && !cats.some((c) => c.k === selectedCategory) && <div className="fx-tx-err" role="alert">{errors.category}</div>}
           </fieldset>
 
           {!toGroup && <>
@@ -904,7 +995,7 @@ export default function TransactionModal({
           </label>
           </>}
 
-          {isEdit && (editing?.createdAt || editing?.updatedAt) && (
+          {isEdit && !copy && (editing?.createdAt || editing?.updatedAt) && (
             <div className="note" style={{ marginBottom: 10, paddingTop: 10, borderTop: '1px solid var(--hair2)', display: 'flex', flexWrap: 'wrap', gap: '2px 14px' }}>
               {editing?.createdAt && <span>Added {fmtStamp(editing.createdAt)}</span>}
               {editing?.editCount ? <span>Edited {editing.editCount}×</span> : null}
@@ -920,7 +1011,7 @@ export default function TransactionModal({
               long form scrolls within the card. */}
           <div className="fx-tx-footer">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {isEdit && (
+              {isEdit && !copy && (
                 <>
                   {askAi && (
                     <button type="button" className="fx-tx-iconbtn" onClick={askAi}>
@@ -938,16 +1029,19 @@ export default function TransactionModal({
               <div style={{ flex: 1 }} />
               <button type="button" className="fx-tx-iconbtn" onClick={onClose}>Cancel</button>
               <button type="submit" className="btn btn-sm" style={{ width: 'auto', minWidth: 120 }}>
-                {isEdit ? 'Save changes' : toGroup ? 'Add to group' : 'Add transaction'}
+                {copy ? 'Add copy' : isEdit ? 'Save changes' : toGroup ? 'Add to group' : 'Add transaction'}
               </button>
             </div>
-            <p className="note" style={{ margin: '8px 0 0', textAlign: 'right' }}>
-              Tip: press <kbd>{navigatorMeta()}</kbd> + <kbd>Enter</kbd> to save, <kbd>Esc</kbd> to close.
-            </p>
+            {/* A keyboard shortcut means nothing on a phone (m60). */}
+            {hasFinePointer() && (
+              <p className="note" style={{ margin: '8px 0 0', textAlign: 'right' }}>
+                Tip: press <kbd>{navigatorMeta()}</kbd> + <kbd>Enter</kbd> to save, <kbd>Esc</kbd> to close.
+              </p>
+            )}
           </div>
         </form>
 
-        {/* The receipt camera's picker, after the form so the amount stays the
+        {/* The receipt pickers (camera, then saved photos), after the form so the amount stays the
             first field in it. Opened by the "Scan a receipt" button above. */}
         {!isEdit && (
           <input
@@ -957,6 +1051,18 @@ export default function TransactionModal({
             accept="image/*"
             capture="environment"
             aria-label="Photo of a receipt"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(e) => { void readReceipt(e.target.files?.[0]); e.target.value = ''; }}
+          />
+        )}
+        {!isEdit && (
+          <input
+            ref={libraryInputRef}
+            className="fx-tx-sr"
+            type="file"
+            accept="image/*"
+            aria-label="Saved photo of a receipt"
             aria-hidden="true"
             tabIndex={-1}
             onChange={(e) => { void readReceipt(e.target.files?.[0]); e.target.value = ''; }}
@@ -1085,6 +1191,12 @@ function fmtStamp(iso: string): string {
   if (isNaN(d.getTime())) return iso;
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) +
     ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+/** A mouse or trackpad is the main pointer, so a keyboard is likely there too. */
+function hasFinePointer(): boolean {
+  return typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+    || window.matchMedia('(pointer: fine)').matches;
 }
 
 function navigatorMeta(): string {

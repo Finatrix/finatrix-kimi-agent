@@ -37,9 +37,15 @@ export interface VoiceEngine {
    * read long after the tap.
    */
   prime(): void;
-  listen(lang: VoiceLangCode, onPartial: (text: string) => void): Promise<ListenOutcome>;
+  /**
+   * `onLevel` gets the microphone's loudness, 0–1, about 30 times a second,
+   * where the device can measure it. It is only for the screen: nothing about
+   * the audio is kept or sent.
+   */
+  listen(lang: VoiceLangCode, onPartial: (text: string) => void, onLevel?: (level: number) => void): Promise<ListenOutcome>;
   cancelListening(): void;
-  speak(text: string, lang: VoiceLangCode): Promise<SpeakOutcome>;
+  /** `onWord` gets where each word starts in `text` as the voice reaches it, where the device reports it. */
+  speak(text: string, lang: VoiceLangCode, onWord?: (start: number) => void): Promise<SpeakOutcome>;
   cancelSpeaking(): void;
 }
 

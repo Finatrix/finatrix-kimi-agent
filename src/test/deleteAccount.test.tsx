@@ -11,13 +11,10 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 
 const h = vi.hoisted(() => ({
   invoke: vi.fn(),
-  signOut: vi.fn(async () => {}),
-  clearSyncedLocal: vi.fn(),
-  setLastUid: vi.fn(),
+  signOut: vi.fn<(options?: { discardUnsynced?: boolean }) => Promise<boolean>>(async () => true),
 }));
 
 vi.mock('../lib/functions', () => ({ invokeAuthed: h.invoke }));
-vi.mock('../tools/cloudSync', () => ({ clearSyncedLocal: h.clearSyncedLocal, setLastUid: h.setLastUid }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ signOut: h.signOut }) }));
 
 import DeleteAccount from '../components/DeleteAccount';
@@ -63,9 +60,9 @@ describe('DeleteAccount', () => {
     fireEvent.click(confirm);
     await screen.findByText('login page');
     expect(h.invoke).toHaveBeenCalledWith('account-delete', { confirm: 'DELETE' });
-    expect(h.clearSyncedLocal).toHaveBeenCalled();
-    expect(h.setLastUid).toHaveBeenCalledWith(null);
-    expect(h.signOut).toHaveBeenCalled();
+    // The one sign-out flow clears the device, widget, watch and reminders (m108),
+    // without trying to back up to an account that no longer exists.
+    expect(h.signOut).toHaveBeenCalledWith({ discardUnsynced: true });
   });
 
   /** supabase-js puts the function's HTTP response on `error.context`. */
@@ -82,8 +79,6 @@ describe('DeleteAccount', () => {
     fireEvent.click(confirm);
     const alert = await screen.findByRole('alert');
     expect(h.signOut).not.toHaveBeenCalled();
-    expect(h.clearSyncedLocal).not.toHaveBeenCalled();
-    expect(h.setLastUid).not.toHaveBeenCalled();
     expect(screen.queryByText('login page')).toBeNull();
     return alert;
   }
@@ -103,6 +98,11 @@ describe('DeleteAccount', () => {
   it('asks for a fresh sign-in when the session has expired', async () => {
     const alert = await failWith({ data: null, error: new Error('No active session'), reason: 'no-session' });
     expect(alert).toHaveTextContent(/sign in again/i);
+  });
+
+  it('says when FinatriX took too long to answer', async () => {
+    const alert = await failWith({ data: null, error: new Error('timeout'), reason: 'timeout' });
+    expect(alert).toHaveTextContent(/took too long/i);
   });
 
   it('treats a 200 that does not say deleted as a failure', async () => {

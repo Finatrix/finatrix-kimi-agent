@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState, type RefObject } from 'react';
+import { useCallback, useState, type RefObject } from 'react';
 import { AmountInput } from './AmountInput';
-import { evaluateFormula } from '../lib/formula';
+import { evaluateFormula, plainAmount } from '../lib/formula';
 import { AMOUNT_MASK, useAmountsHidden } from '../lib/hideAmounts';
 
 /**
@@ -25,10 +25,12 @@ import { AMOUNT_MASK, useAmountsHidden } from '../lib/hideAmounts';
  * The fix is the standard one for a controlled numeric input: while the field
  * has focus it renders the user's own **draft string**, unmodified, and commits
  * the parsed number alongside. `"12."` stays on screen as `"12."`, and the
- * owner receives `12` until the next keystroke makes it `12.5`. On blur the
- * draft is dropped and the field re-renders from the owner's number, which is
- * what normalises `007.50` to `7.5` and lets an external write (applying an
- * auto-budget, accepting a suggestion) show through immediately.
+ * owner receives `12` until the next keystroke makes it `12.5`. On blur a
+ * readable draft is dropped and the field re-renders from the owner's number,
+ * which is what normalises `007.50` to `7.5` and lets an external write
+ * (applying an auto-budget, accepting a suggestion) show through immediately.
+ * An unreadable one ("12+") stays on screen with its error instead: quietly
+ * turning it back into "12" threw the user's sum away without a word.
  *
  * It is `type="text"` with `inputMode="decimal"`, inherited from AmountInput —
  * the numeric keypad without the browser's value-sanitising, which is the whole
@@ -71,9 +73,13 @@ export function MoneyField({
   placeholder = '0', ariaLabel, min0 = true,
 }: MoneyFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  // Set while the field has focus. Kept in a ref rather than state because
-  // nothing renders from it — it only decides whether blur should clear.
-  const focused = useRef(false);
+  // The committed value an unreadable draft was left beside on blur. A write
+  // from outside changes it, and then the field shows that write instead.
+  const [keptOver, setKeptOver] = useState<number | null>(null);
+  if (keptOver !== null && keptOver !== value) {
+    setKeptOver(null);
+    setDraft(null);
+  }
 
   // Hide amounts: a saved figure is masked until the field is focused, so the
   // number someone is typing is always readable (lib/hideAmounts.ts).
@@ -104,11 +110,14 @@ export function MoneyField({
       value={shown}
       onChange={handleChange}
       onFocus={() => {
-        focused.current = true;
-        if (hidden) setDraft(display(value));
+        setKeptOver(null);
+        // A kept draft is the user's own text; only a saved figure is unmasked.
+        if (hidden && draft === null) setDraft(display(value));
       }}
       onBlur={() => {
-        focused.current = false;
+        const typed = draft?.trim();
+        // Half-typed: keep it, so AmountInput can say what is wrong with it.
+        if (typed && !evaluateFormula(typed).ok) { setKeptOver(value); return; }
         // Drop the draft so the field re-renders from the committed number.
         setDraft(null);
       }}
@@ -120,10 +129,10 @@ export function MoneyField({
  * The same idea for a percentage: a draft string while focused, a number when
  * not, so `33.3` can be typed one character at a time.
  *
- * Separate from MoneyField rather than a mode on it because the two differ in
- * every visible way — no currency preview, no arithmetic, a hard 0–100 clamp
- * and a `%` suffix in the accessible name. One component with four flags would
- * be harder to read than two that each do one thing.
+ * Separate from MoneyField rather than a mode on it because the owner stores a
+ * percentage as a STRING and the two differ in what they commit — no currency
+ * preview and a hard 0–100 clamp. It is the same AmountInput underneath, so a
+ * sum such as `100/3` works here as in every other number box (M9).
  */
 export interface PercentFieldProps {
   id: string;
@@ -132,43 +141,61 @@ export interface PercentFieldProps {
   onChange: (value: string) => void;
   className?: string;
   ariaLabel?: string;
+  /** Rejected by the owner's validation; passed through to AmountInput. */
+  invalid?: boolean;
+  /** Id of the owner's error message, while it is showing. */
+  errorId?: string;
 }
 
-export function PercentField({ id, value, onChange, className = 'fi', ariaLabel }: PercentFieldProps) {
+const clampPct = (n: number) => String(Math.min(100, Math.max(0, n)));
+
+export function PercentField({ id, value, onChange, className = 'fi', ariaLabel, invalid, errorId }: PercentFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  // As MoneyField: an unreadable draft stays beside the value it was typed
+  // over, until that value changes from outside.
+  const [keptOver, setKeptOver] = useState<string | null>(null);
+  if (keptOver !== null && keptOver !== value) {
+    setKeptOver(null);
+    setDraft(null);
+  }
+
   return (
-    <input
+    <AmountInput
       id={id}
       className={className}
-      // Text, not number: see the note at the top. `33.` must survive long
-      // enough to become `33.3`.
-      type="text"
-      inputMode="decimal"
-      autoComplete="off"
-      spellCheck={false}
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(e) => {
-        const raw = e.target.value;
-        // Digits and at most one decimal point. Everything else is silently
-        // refused rather than accepted and then rejected on blur — there is no
-        // valid percentage containing a letter, so there is nothing to explain.
-        if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
-        const n = Number(raw);
-        // A partial entry ("", ".", "12.") has no number yet and is passed
-        // through untouched; a complete one over 100 is clamped, because the
-        // split is a share of income and 400% is never what was meant.
-        if (raw === '' || raw === '.' || raw.endsWith('.') || !Number.isFinite(n)) {
-          onChange(raw);
+      sym=""
+      placeholder=""
+      ariaLabel={ariaLabel}
+      invalid={invalid}
+      errorId={errorId}
+      value={draft ?? value}
+      onFocus={() => setKeptOver(null)}
+      onChange={(raw) => {
+        setDraft(raw);
+        // A plain number behaves exactly as it always did. A partial one ("",
+        // ".", "12.") has no number yet and is passed through untouched; a
+        // complete one over 100 is clamped, on screen too, because the split
+        // is a share of income and 400% is never what was meant.
+        if (raw === '' || /^\d*\.?\d*$/.test(raw)) {
+          const n = Number(raw);
+          if (raw === '' || raw === '.' || raw.endsWith('.') || !Number.isFinite(n)) { onChange(raw); return; }
+          if (n > 100) setDraft('100');
+          onChange(n > 100 ? '100' : raw);
           return;
         }
-        onChange(n > 100 ? '100' : raw);
+        // A sum commits its clamped result; a half-typed one ("50+") leaves
+        // the last good value alone, as MoneyField does.
+        const resolved = plainAmount(raw);
+        if (resolved !== '') onChange(clampPct(Number(resolved)));
       }}
-      onBlur={(e) => {
+      onBlur={() => {
+        const typed = (draft ?? value).trim();
+        if (draft !== null && typed && plainAmount(typed) === '') { setKeptOver(value); return; }
+        setDraft(null);
         // Normalise on blur: "12." becomes "12", "" stays "".
-        const raw = e.target.value.trim();
-        if (!raw) return;
-        const n = Number(raw);
-        if (Number.isFinite(n)) onChange(String(Math.min(100, Math.max(0, n))));
+        if (!typed) return;
+        const n = Number(plainAmount(typed));
+        if (Number.isFinite(n)) onChange(clampPct(n));
       }}
     />
   );

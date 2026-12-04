@@ -146,6 +146,61 @@ test('one tap enters a single trip spend in ₹ instead', async ({ page }) => {
   expect(typeof hotel.tripId).toBe('string');
 });
 
+test('"Add to ‹trip›" keeps rent out by default and takes a tap either way', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, 'A touch check: the phone projects only.');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await gotoFresh(page);
+  await page.getByRole('button', { name: 'Travel mode' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Travel mode' });
+  await sheet.getByLabel('Country').selectOption({ label: 'United Arab Emirates (Dubai, Abu Dhabi)' });
+  await sheet.getByRole('button', { name: 'Start travel mode' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  /** Open the add sheet and pick a category, all by touch. */
+  const open = async (category: string) => {
+    await page.getByRole('button', { name: 'Add an expense' }).tap();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    // The amount box opens focused, with the formula keys over the sheet, as
+    // the keyboard is on a phone; done typing, the box lets go.
+    await dialog.getByLabel(/^Amount/).blur();
+    const pick = dialog.getByRole('button', { name: category });
+    await pick.tap();
+    await expect(pick).toHaveAttribute('aria-pressed', 'true');
+    return dialog;
+  };
+
+  // Rent starts unticked; one tap adds it to the trip anyway.
+  const rent = await open('Rent (Needs)');
+  const tick = rent.getByRole('checkbox', { name: /^Add to United Arab Emirates/ });
+  await expect(tick).not.toBeChecked();
+  // A 44 px row at 320 px, with nothing pushed off the side.
+  const row = await tick.locator('xpath=ancestor::label[1]').boundingBox();
+  expect(row!.height).toBeGreaterThanOrEqual(44);
+  expect(row!.x + row!.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await tick.tap();
+  await expect(tick).toBeChecked();
+  await rent.getByLabel('Amount (₹)').fill('25000');
+  await save(page);
+
+  // Eating out starts ticked; one tap leaves it out.
+  const meal = await open('Eating Out (Wants)');
+  const mealTick = meal.getByRole('checkbox', { name: /^Add to United Arab Emirates/ });
+  await expect(mealTick).toBeChecked();
+  await mealTick.tap();
+  await expect(mealTick).not.toBeChecked();
+  await meal.getByLabel('Amount (AED)').fill('50');
+  await save(page);
+
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('fx_expenses') || '[]'));
+  const by = Object.fromEntries(stored.map((e: { category: string }) => [e.category, e]));
+  expect(typeof by.rent.tripId).toBe('string');
+  expect(by.eating_out.tripId).toBeUndefined();
+  // Priced in AED all the same: leaving it out of the trip changes no maths.
+  expect(by.eating_out).toMatchObject({ fxAmount: 50, fxCurrency: 'AED' });
+});
+
 /* ── Stage 2 (build step 2.1) ─────────────────────────────────────────── */
 
 /** A local calendar day in the page's own time zone, `n` days from today. */
@@ -207,10 +262,11 @@ test('a trip budget, a statement amount, and a flight booked before the trip', a
   // 48,000 − (2,995.40 + 18,500) = 26,504.60 left.
   await expect(strip).toContainText('₹26,505 left');
 
-  // The month's budget figures say how much came from the trip.
+  // The month's budget figures say how much came from the trip. Saving the
+  // flight opens its own month, so early in a month that is last month's view.
   const sameMonth = flightDay.slice(0, 7) === (await localDay(page, 0)).slice(0, 7);
   await expect(page.locator('.fx-trip-share')).toContainText(
-    `Includes ${sameMonth ? '₹21,495' : '₹2,995'} from the United Arab Emirates trip.`,
+    `Includes ${sameMonth ? '₹21,495' : '₹18,500'} from the United Arab Emirates trip.`,
   );
 
   // The summary counts the flight and shows the budget.

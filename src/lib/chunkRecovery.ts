@@ -51,6 +51,14 @@ const RELOAD_STAMP_KEY = 'fx_chunk_reload_at';
 const RELOAD_WINDOW_MS = 60_000;
 
 /**
+ * How long the build check may take. On a weak signal the request can hang
+ * for minutes, and the error boundary shows nothing while it waits: a blank
+ * screen (M37). Past this, "no answer" is treated as "no newer build", and the
+ * page says what happened instead.
+ */
+export const BUILD_CHECK_TIMEOUT_MS = 6_000;
+
+/**
  * How each engine words a dynamic import that could not be fetched. There is no
  * standard error type for it, so the message is all there is to go on.
  *   Chromium  "Failed to fetch dynamically imported module: <url>"
@@ -90,17 +98,32 @@ export async function isBuildStale(): Promise<boolean> {
   const entry = currentEntry();
   // The dev server has no hashed entry, and nothing there goes stale.
   if (!entry) return false;
-  try {
+  const abort = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer = 0;
+  // The abort ends a hung request (and its body); the race also covers an
+  // engine that ignores it.
+  const timedOut = new Promise<false>((resolve) => {
+    timer = window.setTimeout(() => { abort?.abort(); resolve(false); }, BUILD_CHECK_TIMEOUT_MS);
+  });
+  const check = (async () => {
     const response = await fetch(`/index.html?build-check=${Date.now()}`, {
       cache: 'no-store',
       credentials: 'same-origin',
+      signal: abort?.signal,
     });
     if (!response.ok) return false;
     const html = await response.text();
     if (!/\/assets\/[^"'\s]+\.js/.test(html)) return false;
     return !html.includes(entry);
+  })();
+  try {
+    return await Promise.race([check, timedOut]);
   } catch {
     return false;
+  } finally {
+    window.clearTimeout(timer);
+    // A late failure of the abandoned request has nowhere to go.
+    check.catch(() => {});
   }
 }
 

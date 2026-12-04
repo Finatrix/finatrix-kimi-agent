@@ -90,7 +90,12 @@ self.addEventListener('install', (event) => {
     if (!entryAssets.some((url) => url.endsWith('.js'))) throw new Error('The app shell has no entry script');
     const assets = await caches.open(ASSET_CACHE);
     await Promise.all(entryAssets.map((u) => assets.add(u)));
-    await shell.put(SHELL_URL, res);
+    // Stored as a fresh response. The host answers /index.html with a redirect
+    // to /, and a response that followed a redirect cannot answer a navigation.
+    // Only safe headers: `html` is already decoded, so the network response's
+    // Content-Encoding / Content-Length would mislabel this body offline.
+    const headers = { 'content-type': res.headers.get('content-type') || 'text/html; charset=utf-8' };
+    await shell.put(SHELL_URL, new Response(html, { status: res.status, statusText: res.statusText, headers }));
   })());
 });
 
@@ -275,7 +280,7 @@ async function staleWhileRevalidate(event, request) {
  * request that will eventually fail can hang for 30s, and a blank tab for 30s
  * is indistinguishable from a broken app.
  */
-async function navigationHandler(event, request) {
+async function navigationHandler(request) {
   const cache = await openCache(SHELL_CACHE);
   try {
     const controller = new AbortController();
@@ -286,12 +291,11 @@ async function navigationHandler(event, request) {
     } finally {
       clearTimeout(timer);
     }
-    // Only a genuine 200 refreshes the stored shell. The Worker answers unknown
-    // routes with the shell body under a 404 (an honest soft-404 fix); caching
-    // that would make every later offline navigation a 404.
-    if (cache && res && res.status === 200) {
-      event.waitUntil(cache.put(SHELL_URL, res.clone()).catch(() => undefined));
-    }
+    // Not stored as the shell. The Worker writes each route's own title,
+    // description and canonical into the page, so storing the last page
+    // visited made every offline page carry that page's title (m124). The
+    // shell is stored once per build, at install, and a new build installs a
+    // new worker.
     return res;
   } catch {
     const shell = await cachedResponse(cache, SHELL_URL);
@@ -386,13 +390,18 @@ self.addEventListener('fetch', (event) => {
   // keep today's for tomorrow, so the app's once-a-day rate check would always
   // be a day behind. The page keeps its own copy for offline use (fxLive.ts).
   if (url.pathname.startsWith('/api/')) return;
+  // The page asked for the network's own answer and no stored copy (the
+  // update check in src/lib/chunkRecovery.ts). Each check carries a unique
+  // query, so storing them filled the small runtime cache and pushed out the
+  // icons and the manifest (m125).
+  if (request.cache === 'no-store') return;
   // The bot-check frame (and its script) is a document of its own. As a
   // navigation it would otherwise be stored AS the app shell above, and offline
   // visitors would be handed an empty security check in place of the app.
   if (url.pathname.startsWith('/turnstile-frame')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(navigationHandler(event, request));
+    event.respondWith(navigationHandler(request));
     return;
   }
   if (isImmutable(url.pathname)) {

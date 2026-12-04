@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { CurrencyProvider } from '../tools/CurrencyContext';
 import ExpensePage from '../tools/pages/ExpensePage';
@@ -54,6 +54,7 @@ describe('Expense Tracker floating add button', () => {
     fireEvent.click(fab());
 
     const dialog = screen.getByRole('dialog', { name: 'Add a transaction' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rent (Needs)' }));
     fireEvent.change(within(dialog).getByLabelText(/^Amount/), { target: { value: '725.50' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add transaction' }));
 
@@ -81,6 +82,7 @@ describe('Expense Tracker floating add button', () => {
     renderPage();
     fireEvent.click(fab());
     const dialog = screen.getByRole('dialog', { name: 'Add a transaction' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rent (Needs)' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add transaction' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent(/enter an amount/i);
@@ -92,6 +94,30 @@ describe('Expense Tracker floating add button', () => {
     fireEvent.click(fab());
     fireEvent.click(fab());
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('steps aside while the page scrolls down over the figures, and comes back on a scroll up (m62)', () => {
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 5000 });
+    const scrollTo = (y: number) => act(() => {
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: y });
+      window.dispatchEvent(new Event('scroll'));
+    });
+    try {
+      renderPage();
+      const dock = fab().closest('.fx-add-dock') as HTMLElement;
+      scrollTo(400);
+      expect(dock).toHaveClass('is-away');
+      scrollTo(300);
+      expect(dock).not.toHaveClass('is-away');
+      scrollTo(900);
+      expect(dock).toHaveClass('is-away');
+      // At the foot of the page there is room reserved for it.
+      scrollTo(5000 - window.innerHeight);
+      expect(dock).not.toHaveClass('is-away');
+    } finally {
+      scrollTo(0);
+      delete (document.documentElement as { scrollHeight?: number }).scrollHeight;
+    }
   });
 
   it('stays available on every tab', () => {

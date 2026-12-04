@@ -20,7 +20,7 @@ import { allCategories, type SectionedCats } from './budget';
 import { currencySym } from './format';
 import { frequentCategoryKeys } from './expenseAnalytics';
 import { isSpendingCategory, loadExpenses, type ExpenseItem } from './expense';
-import { affectsWidget, currentWidgetPayload, type WidgetPayload } from './widgetData';
+import { affectsWidget, currentWidgetPayload, signedOutWidgetPayload, type WidgetPayload } from './widgetData';
 
 /** Bumped only for a change an older watch app would misread. */
 export const WATCH_CONTEXT_VERSION = 1;
@@ -82,6 +82,20 @@ export function currentWatchContext(now = new Date()): WatchContext {
     currency: widget.currency,
     now,
   });
+}
+
+/**
+ * What the watch holds once nobody is signed in: the widget's "open the app"
+ * state and no categories, so the watch can show no figure and add nothing.
+ */
+export function signedOutWatchContext(currency: string, now = new Date()): WatchContext {
+  return {
+    v: WATCH_CONTEXT_VERSION,
+    updatedAt: now.toISOString(),
+    symbol: currencySym(currency).trim() || currency,
+    widget: signedOutWidgetPayload(currency, now),
+    categories: [],
+  };
 }
 
 /** Storage keys whose change can change the context: the widget's, plus none of its own. */

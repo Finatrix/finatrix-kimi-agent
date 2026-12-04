@@ -7,7 +7,10 @@
  *
  * The evaluator is a hand-written tokenizer + recursive-descent parser over a
  * deliberately tiny grammar — numbers, `+ - * /` (with `×` and `÷` accepted as
- * typed aliases), unary sign and parentheses. It never calls `eval`, `Function`
+ * typed aliases), unary sign and parentheses. Pasted spellings — "1,50,000",
+ * "₹1,500", "A$20", "−", "–", "x" — are read as the same grammar (see
+ * `normaliseSyntax`); they change how a number may be written, never what it
+ * evaluates to. It never calls `eval`, `Function`
  * or any dynamic-code path, so there is no route from a keystroke to code
  * execution. Anything outside the grammar is refused by name rather than
  * silently coerced.
@@ -32,8 +35,61 @@ export type FormulaResult = FormulaOk | FormulaError;
 /** Longest expression we will parse. Well past any real receipt maths. */
 const MAX_LENGTH = 120;
 
-/** Characters the grammar accepts, before tokenizing. */
-const ALLOWED = /^[0-9.+\-*/×÷() \t]*$/;
+/** Characters the grammar accepts, before tokenizing (after `normaliseSyntax`). */
+const ALLOWED = /^[0-9.,+\-*/×÷() \t]*$/;
+
+/**
+ * Western (1,500,000) or Indian (15,00,000) digit grouping, with an optional
+ * decimal part. A comma anywhere else is refused, never guessed at: "1,5" is a
+ * decimal comma to half of Europe and a typo for 15 to the rest, and reading it
+ * either way would put a wrong amount in someone's budget.
+ */
+const GROUPED = /^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d*)?$/;
+
+/**
+ * Currency written beside a number: what the app itself shows (₹, A$, AED,
+ * Rs, kr…), so a figure copied from anywhere in FinatriX can be pasted back.
+ * Symbols may carry a country prefix (A$, HK$, Mex$, E£); letter marks must
+ * stand alone, so "R5" is five rand but "abcR5" is still refused. Letters are
+ * matched case-blind ("rs 500"), and longest first ("Rs." before "Rs").
+ */
+const SYMBOL_MARK = '(?:A|C|S|HK|NZ|R|US|Mex|E)?\\p{Sc}';
+const WORD_MARKS = [
+  'Rs.', 'Rs', 'KD', 'Rp', 'RM', 'Fr', 'kr', 'zł', 'Kč', 'Ft', 'R',
+  'INR', 'USD', 'EUR', 'GBP', 'JPY', 'CNY', 'AUD', 'CAD', 'CHF', 'SGD', 'HKD', 'NZD', 'AED', 'SAR',
+  'QAR', 'KWD', 'ZAR', 'BRL', 'MXN', 'RUB', 'KRW', 'TRY', 'IDR', 'MYR', 'THB', 'PHP', 'VND', 'PKR',
+  'BDT', 'LKR', 'NPR', 'NGN', 'EGP', 'ILS', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF',
+].sort((a, b) => b.length - a.length).map((m) => m.replace(/[.$]/g, '\\$&'));
+const WORD_MARK = `(?:${WORD_MARKS.join('|')})(?!\\p{L})`;
+// Capture groups instead of lookbehind: Safari before 16.4 cannot parse one,
+// and a regex it cannot parse would take the whole module down with it. A
+// symbol may follow a letter ("3x$5" is 3 × $5); a word mark may not.
+const PREFIX_MARK = new RegExp(
+  `(?:(^|[^\\p{L}])${WORD_MARK}|${SYMBOL_MARK})\\s*(?=[-+]?\\s*[\\d.(])`, 'giu');
+const SUFFIX_MARK = new RegExp(`([\\d.)])\\s*(?:${SYMBOL_MARK}|${WORD_MARK})`, 'giu');
+/**
+ * A mark between two numbers ("2R3", "4 rs 5", "1.5kr2") belongs to neither
+ * for certain, and dropping it would glue the digits into another amount (23,
+ * 45, 1.52). Like "1,5", it is refused, never guessed at.
+ */
+const MARK_BETWEEN_NUMBERS = new RegExp(`[\\d.,]\\s*(?:(?:${SYMBOL_MARK}|${WORD_MARK})\\s*)+[\\d.,]`, 'iu');
+
+/**
+ * Input syntax people paste or type that means nothing new: the typographic
+ * minus (−) and en dash (–) for "-", "x" for "×", no-break spaces, and currency
+ * marks. Only the spelling changes; every value is evaluated exactly as before.
+ * Grouping commas are checked per number in `tokenize`, where "1,5" can be
+ * told apart from "1,500".
+ */
+function normaliseSyntax(src: string): string {
+  return src
+    .replace(/[\u2212\u2013]/g, '-')
+    .replace(/[\u00A0\u2009\u202F]/g, ' ')
+    .replace(PREFIX_MARK, '$1')
+    .replace(SUFFIX_MARK, '$1')
+    // After the currency marks, so the x in "Mex$" is never read as a sign.
+    .replace(/[xX]/g, '*');
+}
 
 const OPERATORS = new Set(['+', '-', '*', '/']);
 
@@ -46,6 +102,7 @@ type Token =
 const ERR = {
   chars: 'Use only numbers and + − × ÷ ( ).',
   number: 'That number is not valid.',
+  comma: 'Use a dot for decimals, like 1.5.',
   brackets: 'Check the brackets in this formula.',
   incomplete: 'This formula is incomplete.',
   divZero: 'Cannot divide by zero.',
@@ -64,17 +121,18 @@ function tokenize(src: string): Token[] | FormulaError {
     if (c === '×') { tokens.push({ t: 'op', v: '*' }); i++; continue; }
     if (c === '÷') { tokens.push({ t: 'op', v: '/' }); i++; continue; }
     if (OPERATORS.has(c)) { tokens.push({ t: 'op', v: c as '+' }); i++; continue; }
-    if ((c >= '0' && c <= '9') || c === '.') {
+    if ((c >= '0' && c <= '9') || c === '.' || c === ',') {
       let j = i;
       let dots = 0;
-      while (j < src.length && ((src[j] >= '0' && src[j] <= '9') || src[j] === '.')) {
+      while (j < src.length && ((src[j] >= '0' && src[j] <= '9') || src[j] === '.' || src[j] === ',')) {
         if (src[j] === '.') dots++;
         j++;
       }
       const raw = src.slice(i, j);
       // `1.2.3` is a typo, not a number — refusing beats guessing.
       if (dots > 1 || raw === '.') return { ok: false, error: ERR.number };
-      const v = Number(raw);
+      if (raw.includes(',') && !GROUPED.test(raw)) return { ok: false, error: ERR.comma };
+      const v = Number(raw.replace(/,/g, ''));
       if (!Number.isFinite(v)) return { ok: false, error: ERR.number };
       tokens.push({ t: 'num', v });
       i = j;
@@ -198,8 +256,15 @@ export function isFormula(input: string): boolean {
   // number, so `=250` still previews and confirms the prefix was understood.
   if (body.startsWith('=')) return true;
   // A leading sign on an otherwise bare number is not "a formula" to the user.
-  return /[+\-*/×÷()]/.test(body.replace(/^[+-]/, ''));
+  return /[+\-*/×÷()]/.test(normaliseSyntax(body).trim().replace(/^[+-]/, ''));
 }
+
+/**
+ * What a result is for. An amount is rounded to the cent a money field can
+ * hold. A rate is not money: 1/190 (one rupiah in rupees) is 0.005263, and
+ * rounding it to two places would make it 0.01, almost twice the real rate.
+ */
+export type FormulaKind = 'amount' | 'rate';
 
 /**
  * Evaluate an amount field. Returns the numeric value for `42`, `(100-25)/5`
@@ -208,12 +273,14 @@ export function isFormula(input: string): boolean {
  * incomplete.`) so callers can treat "nothing typed" and "typed nonsense" with
  * the same branch if they wish.
  */
-export function evaluateFormula(input: string): FormulaResult {
+export function evaluateFormula(input: string, kind: FormulaKind = 'amount'): FormulaResult {
   const src = String(input ?? '');
   if (src.length > MAX_LENGTH) return { ok: false, error: ERR.tooLong };
   // `=` first, so a lone "=" reads as an unfinished formula rather than a
   // character-set violation.
-  const body = stripFormulaPrefix(src.trim());
+  const typed = stripFormulaPrefix(src.trim());
+  if (MARK_BETWEEN_NUMBERS.test(typed)) return { ok: false, error: ERR.number };
+  const body = normaliseSyntax(typed).trim();
   if (!body) return { ok: false, error: ERR.incomplete };
   if (!ALLOWED.test(body)) return { ok: false, error: ERR.chars };
 
@@ -229,7 +296,9 @@ export function evaluateFormula(input: string): FormulaResult {
   }
   if (!Number.isFinite(value)) return { ok: false, error: ERR.range };
 
-  const rounded = roundAmount(value);
+  // A rate keeps its precision; 12 significant digits only drops float noise
+  // such as 0.1 + 0.2 = 0.30000000000000004.
+  const rounded = kind === 'rate' ? Number(value.toPrecision(12)) : roundAmount(value);
   // Beyond this the value stops being a believable amount and starts being a
   // float-precision artefact.
   if (Math.abs(rounded) > 1e12) return { ok: false, error: ERR.range };
@@ -284,8 +353,18 @@ const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)$/;
  * here: the range checks that already exist keep doing that job.
  */
 export function plainAmount(input: string): string {
+  return plain(input, 'amount');
+}
+
+/** As `plainAmount`, for a rate: a sum keeps its precision (see FormulaKind). */
+export function plainRate(input: string): string {
+  return plain(input, 'rate');
+}
+
+// One argument each above, so `.map(plainAmount)` can never pass an index in.
+function plain(input: string, kind: FormulaKind): string {
   const body = String(input ?? '').trim();
   if (PLAIN_NUMBER.test(body)) return body;
-  const r = evaluateFormula(body);
+  const r = evaluateFormula(body, kind);
   return r.ok ? String(r.value) : '';
 }

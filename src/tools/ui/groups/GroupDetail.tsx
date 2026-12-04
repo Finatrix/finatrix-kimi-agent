@@ -25,7 +25,7 @@ import {
 } from '../../lib/groupsApi';
 import { reconcileGroupShares } from '../../lib/groupShare';
 import { useGroupLive } from '../../lib/useGroupLive';
-import { reportDropped } from '../../lib/useGroupExpenseAdd';
+import { reportRefused } from '../../lib/useGroupExpenseAdd';
 import { InviteSheet } from './InviteSheet';
 import { SplitCosts } from './SplitCosts';
 import { GroupExtras } from './GroupExtras';
@@ -49,7 +49,7 @@ export function GroupDetail({ choice, onBack, onLeft, onChanged }: {
   const thisMonth = ymLocal(new Date());
   const [month, setMonth] = useState(thisMonth);
   const meId = choice.memberId;
-  const g = useGroupLive(choice.id, month, meId, (r) => reportDropped(r, notify));
+  const g = useGroupLive(choice.id, month, meId, (r) => reportRefused(r, notify));
   const [sheet, setSheet] = useState<null | 'invite' | 'budget' | 'members'>(null);
   const [editing, setEditing] = useState<GroupExpenseRow | null>(null);
 

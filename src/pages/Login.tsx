@@ -6,6 +6,7 @@ import AuthShell, {
   Field,
   PrimaryButton,
   Notice,
+  FormError,
   OrDivider,
   SocialButton,
 } from '../components/AuthShell';
@@ -166,7 +167,6 @@ export default function Login() {
           ordinary sign-in form and the failed link looks like a page that
           simply did nothing. */}
       {callbackError && !error && <Notice kind="error">{callbackError}</Notice>}
-      {error && <Notice kind="error">{error}</Notice>}
       {info && <Notice kind="success">{info}</Notice>}
 
       {authProviders().map((provider) => (
@@ -188,7 +188,14 @@ export default function Login() {
         <Field
           label="Email"
           type="email"
-          autoComplete="email"
+          name="email"
+          inputMode="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoComplete="username"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'login-error' : undefined}
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -197,13 +204,17 @@ export default function Login() {
         <Field
           label="Password"
           type="password"
+          name="password"
           autoComplete="current-password"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'login-error' : undefined}
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"
         />
         <CaptchaCheck ref={captcha} />
+        {error && <FormError id="login-error">{error}</FormError>}
         <PrimaryButton type="submit" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </PrimaryButton>
