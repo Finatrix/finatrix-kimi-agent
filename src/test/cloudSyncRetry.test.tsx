@@ -116,6 +116,29 @@ describe('a save that did not reach the cloud', () => {
     expect(h.pushSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('tries again by itself, a few times and further apart, then waits for the tab, network or next edit', async () => {
+    await editWithFailingSave();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(h.pushSpy).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+    expect(h.pushSpy).toHaveBeenCalledTimes(3);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+    expect(h.pushSpy).toHaveBeenCalledTimes(4);
+    await act(async () => { await vi.advanceTimersByTimeAsync(120000); });
+    expect(h.pushSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it('stops trying by itself once a save lands', async () => {
+    await editWithFailingSave();
+
+    h.pushSpy.mockImplementation(async () => { localStorage.removeItem('fx_sync_pending'); return 'saved'; });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(h.pushSpy).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(h.pushSpy).toHaveBeenCalledTimes(2);
+  });
+
   it('does not retry when everything has already been saved', async () => {
     const { store } = await import('../tools/lib/storage');
     h.pushSpy.mockImplementation(async () => { localStorage.removeItem('fx_sync_pending'); return 'saved'; });
@@ -132,6 +155,87 @@ describe('a save that did not reach the cloud', () => {
     await act(async () => {
       window.dispatchEvent(new Event('online'));
       await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(h.pushSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('saving while the person keeps working', () => {
+  let finish: (status: 'saved') => void = () => {};
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    h.pushSpy.mockClear();
+    // Each save stays uploading until the test lets it land.
+    h.pushSpy.mockImplementation(() => new Promise<'saved'>((resolve) => { finish = resolve; }));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  async function seeded() {
+    const { store } = await import('../tools/lib/storage');
+    const view = renderShell();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    h.pushSpy.mockClear();
+    const label = () => view.container.querySelector('.fx-sync-label')?.textContent;
+    return { store, label };
+  }
+
+  it('never sends two saves at once: an edit made during an upload goes up right after it', async () => {
+    const { store } = await seeded();
+    await act(async () => {
+      store.set('fx_currency', 'GBP');
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(h.pushSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      store.set('fx_currency', 'EUR');
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(h.pushSpy).toHaveBeenCalledTimes(1); // waits for the first upload
+
+    await act(async () => { finish('saved'); await vi.advanceTimersByTimeAsync(10); });
+    expect(h.pushSpy).toHaveBeenCalledTimes(2); // then one more save, with the newer value
+    await act(async () => { finish('saved'); await vi.advanceTimersByTimeAsync(10); });
+    expect(h.pushSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps saying "Saved" through a quick save, and says "Saving…" only for a slow one', async () => {
+    const { store, label } = await seeded();
+    expect(label()).toBe('Saved to your account');
+
+    await act(async () => {
+      store.set('fx_currency', 'GBP');
+      await vi.advanceTimersByTimeAsync(1000); // uploading, under 1.5 s since the edit
+    });
+    expect(label()).toBe('Saved to your account');
+    await act(async () => { finish('saved'); await vi.advanceTimersByTimeAsync(10); });
+    expect(label()).toBe('Saved to your account');
+
+    await act(async () => {
+      store.set('fx_currency', 'EUR');
+      await vi.advanceTimersByTimeAsync(1600); // still uploading after 1.5 s
+    });
+    expect(label()).toBe('Saving…');
+    await act(async () => { finish('saved'); await vi.advanceTimersByTimeAsync(10); });
+    expect(label()).toBe('Saved to your account');
+  });
+
+  it('starts no save when a page writes back exactly what it loaded', async () => {
+    const { store } = await seeded();
+    await act(async () => {
+      store.set('fx_bb_data', '{"2026-12":{"income":"5000"}}');
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    await act(async () => { finish('saved'); await vi.advanceTimersByTimeAsync(10); });
+    expect(h.pushSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      store.set('fx_bb_data', '{"2026-12":{"income":"5000"}}'); // the Budget page on a visit
+      await vi.advanceTimersByTimeAsync(3000);
     });
     expect(h.pushSpy).toHaveBeenCalledTimes(1);
   });

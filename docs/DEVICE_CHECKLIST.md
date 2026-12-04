@@ -54,10 +54,10 @@ Use a **throwaway test account** for anything that writes to the cloud (groups, 
 scripts/android-build.sh release 13 2.0.0
 ```
 
-**2.0.1.** 2.0.0 went to Play as code 13, so 2.0.1 is **code 14** (check the App bundle explorer first, as above). Build it with:
+**2.0.1.** 2.0.0 went to Play as code 13, so 2.0.1 went as **code 14**. On 4 Dec it was rebuilt as **code 15** (the cloud-save fix), which replaced 14 in review, so the next upload is code 16 (check the App bundle explorer first, as above). The 2.0.1 build:
 
 ```bash
-scripts/android-build.sh release 14 2.0.1
+scripts/android-build.sh release 15 2.0.1
 ```
 
 **Permissions added since the last published build (check the Play Console against these):**

@@ -87,6 +87,13 @@ export default function BudgetPage() {
   const [savePct, setSavePct] = useState('20');
   const [vals, setVals] = useState<BudgetVals>({});
   /**
+   * True once the saved month is on screen. The autosave below must not run
+   * before: in the first commit it would save the empty starting state (income
+   * 0, no amounts) over the saved month, then the loaded one straight back, a
+   * cloud save on every visit for no change.
+   */
+  const [hydrated, setHydrated] = useState(false);
+  /**
    * The category arrangement FOR THE MONTH ON SCREEN.
    *
    * Categories used to be one account-wide list, so removing Transport to plan
@@ -171,6 +178,7 @@ export default function BudgetPage() {
   useEffect(() => {
     loadMonth(currentMonth());
     loaded.current = true;
+    setHydrated(true);
     forceMonths((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -191,7 +199,7 @@ export default function BudgetPage() {
   // still waiting for a start choice is never written, so navigating to next
   // month doesn't silently create an empty budget.
   useEffect(() => {
-    if (!loaded.current || pendingStart) return;
+    if (!loaded.current || !hydrated || pendingStart) return;
     // A split over 100% is never saved (m56): the month keeps its last split
     // that fits, and the card says why. Amounts and income still save.
     const prev = allRef.current[month];
@@ -205,7 +213,7 @@ export default function BudgetPage() {
       inc: { ...incomeAmt },
     };
     setJSON('fx_bb_data', allRef.current);
-  }, [income, incomeAmt, needsPct, wantsPct, savePct, vals, month, pendingStart]);
+  }, [income, incomeAmt, needsPct, wantsPct, savePct, vals, month, pendingStart, hydrated]);
 
   const switchMonth = useCallback((target: string) => {
     // An undo belongs to the month it was made in.

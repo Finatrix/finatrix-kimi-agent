@@ -34,6 +34,23 @@ describe('BudgetPage (React) — wiring', () => {
     expect(screen.getByText('Start above')).toBeInTheDocument();
   });
 
+  it('opening the page saves nothing when nothing changed, and never saves the empty starting state', async () => {
+    const { onLocalWrite } = await import('../tools/lib/storage');
+    const { currentMonth } = await import('../tools/lib/month');
+    const saved = JSON.stringify({ [currentMonth()]: { vals: { rent: 12000 }, income: '64000', n: '50', w: '30', s: '20', inc: { salary: 64000 } } });
+    localStorage.setItem('fx_bb_data', saved);
+    const written: string[] = [];
+    const off = onLocalWrite((key) => { if (key === 'fx_bb_data') written.push(localStorage.getItem(key) ?? ''); });
+    try {
+      renderPage();
+      expect(screen.getByLabelText(/^Salary amount/)).toHaveValue('64000');
+    } finally {
+      off();
+    }
+    expect(written).toEqual([]);
+    expect(localStorage.getItem('fx_bb_data')).toBe(saved);
+  });
+
   it('recomputes labels + split warning when a percentage changes', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText('Needs %'), { target: { value: '60' } });
