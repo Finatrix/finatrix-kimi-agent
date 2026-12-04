@@ -449,6 +449,45 @@ describe('observability wiring', () => {
 });
 
 /**
+ * What CI is allowed not to repeat. Each saving rests on something staying true
+ * elsewhere.
+ */
+describe('workflow savings keep their coverage', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const deploy = read('.github/workflows/deploy.yml');
+
+  it('leaves the main-branch gates to Deploy, so Deploy runs every one of them', () => {
+    expect(ci).toContain("!(github.event_name == 'push' && github.ref == 'refs/heads/main')");
+    const gates = /run: (npx tsc -b && .*)\n/.exec(deploy)?.[1] ?? '';
+    for (const gate of ['npx tsc -b', 'npx eslint . --max-warnings 0', 'npx vitest run', 'npm run audit:prod']) {
+      expect(gates).toContain(gate);
+    }
+    expect(deploy.indexOf(gates)).toBeLessThan(deploy.indexOf('run: npx wrangler deploy'));
+  });
+
+  // docs/evidence/ is read by a unit test, so `docs/**` must never be ignored.
+  it('skips only Markdown-only changes', () => {
+    const ignored = [...`${ci}\n${deploy}`.matchAll(/paths-ignore: (.*)\n/g)].map((m) => m[1]);
+    expect(ignored).toEqual(["['**/*.md']", "['**/*.md']", "['**/*.md']"]);
+  });
+
+  it('skips the browser suite on main only for a file tree that already passed it', () => {
+    expect(ci).toMatch(/name: e2e-passed-\$\{\{ steps\.tree\.outputs\.sha \}\}/);
+    expect(ci).toContain('-f name="e2e-passed-$tree"');
+    // The repository can be public: a fork's run must not vouch for a tree.
+    expect(ci).toContain('.workflow_run.head_repository_id == .workflow_run.repository_id');
+    // The record is written after the suite, by steps with no `if:` of their own.
+    expect(ci.indexOf('run: npm run test:e2e')).toBeLessThan(ci.indexOf('Keep the passing record'));
+    expect(ci.slice(ci.indexOf('run: npm run test:e2e'))).not.toMatch(/\n\s+if: /);
+  });
+
+  it('never cancels a running production deploy', () => {
+    expect(deploy).toMatch(/group: deploy-production\n\s+cancel-in-progress: false\n/);
+    expect(deploy).not.toContain('cancel-in-progress: true');
+  });
+});
+
+/**
  * The deploy workflow's own preconditions.
  *
  * Every Deploy run for three weeks failed on its first line, because none of

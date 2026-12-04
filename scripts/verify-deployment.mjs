@@ -202,7 +202,10 @@ function countComparableFiles() {
  * enough together that the previous run's deploy is still propagating. They
  * cost nothing on the overwhelmingly common path, where the first read matches.
  */
-const DRIFT_RETRY_DELAYS_MS = [30_000, 60_000, 90_000];
+// FX_DRIFT_RETRIES caps how many of these waits are taken; unset takes them all.
+// The Deploy workflow sets 0 (see the note on its drift step).
+const DRIFT_RETRY_DELAYS_MS = [30_000, 60_000, 90_000]
+  .slice(0, Number(process.env.FX_DRIFT_RETRIES ?? 3));
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -355,10 +358,10 @@ async function checkFunctionDrift() {
         'edge function source',
         'warn',
         `${outcome.drifted.length}/${countComparableFiles()} file(s) still differ `
-          + `${Math.round(waited / 1000)}s after deploying.\n`
+          + `after ${Math.round(waited / 1000)}s of re-checking.\n`
           + '     Not failed: this cannot tell slow propagation from a non-byte-faithful\n'
           + '     download. Currency is enforced by `functions deploy`, which hashes the\n'
-          + '     bundle and had already run when this executed.\n'
+          + '     bundle and uploads it when it differs.\n'
           + excerpt
           + '     → stale but real code means the window is too short; reformatting means the\n'
           + '       round trip is lossy. Anything else — redeploy and restore a hard failure.',

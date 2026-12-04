@@ -5,10 +5,20 @@ name: CI
 # branch with no open PR — phase branches get the same protection as main. A push to a branch with an open PR fires both `push` and
 # `pull_request`; `pr-check` stands the push run down, so the suites run once,
 # on the merge result.
+#
+# Nothing is run twice for the same answer:
+#   • On main, Deploy runs the type-check, lint, unit tests and dependency audit
+#     on the same commit before it ships, so `verify` does not repeat them. The
+#     browser suite runs there only if the merged files have not already passed
+#     it (`tested-tree`).
+#   • A change to Markdown files alone runs nothing: no test, build or deploy
+#     step reads one. Not `docs/**` — a unit test reads docs/evidence/.
 on:
   push:
     branches: ['**']
+    paths-ignore: ['**/*.md']
   pull_request:
+    paths-ignore: ['**/*.md']
 
 # Least privilege: nothing here writes to the repository with GITHUB_TOKEN.
 permissions:
@@ -28,6 +38,7 @@ jobs:
   pr-check:
     if: github.event_name == 'push' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       pull-requests: read
     outputs:
@@ -51,11 +62,51 @@ jobs:
           done
           echo "No open PR from $GITHUB_REF_NAME: running the suites here."
 
+  # Pushes to main only. A pull request that already contained main merges to
+  # exactly the files its own run tested, so the same suite would only prove the
+  # same thing again. The e2e job records each file tree it passed (as an
+  # artifact named after the git tree hash); this looks that name up, ignoring
+  # records uploaded by runs from a fork. Any other outcome — a merge that
+  # combined new work, a push that skipped the pull request, an expired record,
+  # a failed lookup — runs the suite.
+  tested-tree:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      passed: ${{ steps.find.outputs.passed }}
+    steps:
+      - name: Has the browser suite already passed on these files?
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) || tree=
+          count=0
+          if [ -n "$tree" ]; then
+            count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
+              -f name="e2e-passed-$tree" -F per_page=100 \
+              --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length') || count=0
+          fi
+          if [ "${count:-0}" -gt 0 ]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Browser suite skipped: it already passed on this exact file tree ($tree)."
+            echo "Browser suite skipped: it already passed on tree \`$tree\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No passing record for this file tree: running the browser suite."
+          fi
+
   verify:
     needs: pr-check
-    # !cancelled() lets this run when pr-check is skipped (main and PR runs).
-    if: ${{ !cancelled() && needs.pr-check.outputs.open-pr != 'true' }}
+    # !cancelled() lets this run when pr-check is skipped (PR runs). Not on a
+    # push to main: Deploy runs these gates on that commit and ships nothing
+    # unless they pass. `deploy-config.test.ts` holds Deploy to that.
+    if: ${{ !cancelled() && needs.pr-check.outputs.open-pr != 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -108,11 +159,18 @@ jobs:
         run: npm run audit:prod
 
   e2e:
-    needs: pr-check
-    if: ${{ !cancelled() && needs.pr-check.outputs.open-pr != 'true' }}
+    needs: [pr-check, tested-tree]
+    if: ${{ !cancelled() && needs.pr-check.outputs.open-pr != 'true' && needs.tested-tree.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
+    # Well above the longest expected run; a hang must not hold a runner for
+    # six hours.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+
+      - name: Note the file tree under test
+        id: tree
+        run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -140,3 +198,16 @@ jobs:
         run: npm run test:e2e
         env:
           FX_ALLOW_UNCONFIGURED_BUILD: '1'
+
+      # Reached only when every step above passed. See `tested-tree`. Losing the
+      # record costs one repeat run on main, so it never fails a green suite.
+      - name: Write the passing record
+        run: echo "${{ github.run_id }}" > e2e-passed.txt
+      - name: Keep the passing record
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: e2e-passed-${{ steps.tree.outputs.sha }}
+          path: e2e-passed.txt
+          retention-days: 14
+          overwrite: true
